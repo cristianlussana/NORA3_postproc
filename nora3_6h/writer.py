@@ -11,6 +11,7 @@ import numpy as np
 
 from . import __version__
 from . import config as C
+from . import domain
 from .compress import bitround
 
 
@@ -18,8 +19,10 @@ class Grid:
     """Grid description copied from a NORA3 source file."""
 
     def __init__(self, ds):
-        self.x = np.asarray(ds.variables["x"][:], dtype=np.float32)
-        self.y = np.asarray(ds.variables["y"][:], dtype=np.float32)
+        domain.check_grid(ds)
+        ys, xs = domain.slices()
+        self.x = np.asarray(ds.variables["x"][xs], dtype=np.float32)
+        self.y = np.asarray(ds.variables["y"][ys], dtype=np.float32)
         self.x_attrs = {a: ds.variables["x"].getncattr(a) for a in ds.variables["x"].ncattrs()}
         self.y_attrs = {a: ds.variables["y"].getncattr(a) for a in ds.variables["y"].ncattrs()}
         p = ds.variables["projection_lambert"]
@@ -56,6 +59,7 @@ def _common(ds, grid: Grid, title: str, extra: dict):
                            "rotated from the NORA3 grid-relative x_wind/y_wind; wind direction is the "
                            "direction the wind blows FROM, clockwise from true north (ERA5 convention).",
         "latitude_longitude": f"2-D latitude/longitude are in {C.INVARIANT_NAME}",
+        "domain": domain.describe(),
         "software": f"nora3_6h {__version__}",
         "history": f"{dt.datetime.utcnow():%Y-%m-%dT%H:%M:%SZ} created on {socket.gethostname()} by nora3_6h",
         **extra,

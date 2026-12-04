@@ -22,11 +22,38 @@ nora3_6h/compress.py   BitRound precision reduction
 nora3_6h/writer.py     netCDF output (compressed, atomic write)
 scripts/make_6h.py     main program (months or SGE array task)
 scripts/make_invariant.py  lat/lon, z, lsm, grid bearing (run once)
+scripts/make_domain.py     crop of the NORA3 grid -> domain.json
+nora3_6h/domain.py         reads domain.json, crop used everywhere
 scripts/check_source.py    sanity check of the source files (run first)
 scripts/submit_6h.sh   SGE array job
 env/profile_rhel8_python.sh  Python environment (copy to ~/etc/)
 tests/                 end-to-end test on synthetic NORA3 files
 ```
+
+## Domain (crop)
+
+The archive can be restricted to a rectangle of the NORA3 grid that covers a
+target domain plus a buffer. `scripts/make_domain.py` computes it from any
+netCDF file with 2-D latitude/longitude (e.g. a MET Nordic analysis, also via
+OPeNDAP) and writes `domain.json` in the repository root:
+
+```bash
+python3 scripts/make_domain.py --buffer-km 200 \
+    --target https://thredds.met.no/thredds/dodsC/metpplatest/met_analysis_1_0km_nordic_20261201T10Z.nc
+git add domain.json && git commit -m "Domain: MET Nordic + 200 km"
+```
+
+It prints how much of the target NORA3 covers, the crop size, the buffer
+actually available on each side (negative = the target extends beyond NORA3)
+and the crop corners. Use `--dry-run` to only look.
+
+* If `domain.json` exists, every script uses it: fields, winds, invariant file.
+  The domain is logged and written to each file's `domain` attribute.
+* Each job checks that the NORA3 grid matches the one the crop was made for.
+* `NORA3_6H_DOMAIN=none` (environment) = full grid; `NORA3_6H_DOMAIN=/path/x.json`
+  = another domain file.
+* Changing the domain after files were written gives a mixed archive: delete
+  the output (and the invariant file) and start again.
 
 ## Output
 

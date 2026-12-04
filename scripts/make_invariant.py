@@ -24,6 +24,7 @@ import netCDF4  # noqa: E402
 import numpy as np  # noqa: E402
 
 from nora3_6h import config as C  # noqa: E402
+from nora3_6h import domain  # noqa: E402
 from nora3_6h.process import read2d  # noqa: E402
 from nora3_6h.winds import rotation_from_dataset  # noqa: E402
 from nora3_6h.writer import Grid, write_invariant  # noqa: E402
@@ -44,8 +45,9 @@ def main(argv=None) -> int:
     with netCDF4.Dataset(fp) as ds:
         grid = Grid(ds)
         rot = rotation_from_dataset(ds)
-        lat = np.asarray(ds.variables["latitude"][:], dtype=np.float64)
-        lon = np.asarray(ds.variables["longitude"][:], dtype=np.float64)
+        ys, xs = domain.slices()
+        lat = np.asarray(ds.variables["latitude"][ys, xs], dtype=np.float64)
+        lon = np.asarray(ds.variables["longitude"][ys, xs], dtype=np.float64)
         z = read2d(ds, "surface_geopotential")
 
     fields = {"z": z, "grid_bearing": rot.beta_deg}
@@ -72,7 +74,8 @@ def main(argv=None) -> int:
 
     out = Path(args.out) / C.INVARIANT_NAME
     write_invariant(out, grid, lat, lon, fields, metas, " ".join(sources))
-    print(f"wrote {out}")
+    print(f"domain: {domain.describe()}")
+    print(f"wrote {out}  (grid {lat.shape[0]} x {lat.shape[1]})")
     return 0
 
 

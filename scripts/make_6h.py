@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import netCDF4  # noqa: E402
 
 from nora3_6h import config as C  # noqa: E402
+from nora3_6h import domain  # noqa: E402
 from nora3_6h.process import MissingInput, build_step, required_files  # noqa: E402
 from nora3_6h.winds import rotation_from_dataset  # noqa: E402
 from nora3_6h.writer import Grid, write_pl, write_sfc  # noqa: E402
@@ -99,6 +100,7 @@ def main(argv=None) -> int:
 
     log.info("months %04d-%02d .. %04d-%02d  what=%s  src=%s  out=%s",
              *first, *last, args.what, args.src, args.out)
+    log.info("domain: %s", domain.describe())
 
     rot = grid = None
     n_done = n_skip = n_miss = 0

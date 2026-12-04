@@ -85,7 +85,9 @@ def rotation_from_dataset(ds, max_diff_deg: float = 0.1) -> Rotation:
         raise RuntimeError(
             f"Grid bearing from LCC formula and from lat/lon disagree by up to "
             f"{np.nanmax(diff):.3f} deg; refusing to rotate winds.")
-    return Rotation(beta)
+    from . import domain
+    ys, xs = domain.slices()
+    return Rotation(beta[ys, xs])
 
 
 def speed_direction(u: np.ndarray, v: np.ndarray):

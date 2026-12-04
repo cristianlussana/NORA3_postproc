@@ -10,6 +10,7 @@ import netCDF4
 import numpy as np
 
 from . import config as C
+from . import domain
 from .winds import Rotation, speed_direction, uv_from_speed_direction
 
 log = logging.getLogger(__name__)
@@ -48,12 +49,14 @@ def _level_index(ds, varname: str, values) -> list[int]:
 def read2d(ds, name: str, level_value: float | None = None) -> np.ndarray:
     """Read a (time, level, y, x) field at time 0 as float32 (NaN for missing)."""
     k = 0 if level_value is None else _level_index(ds, name, level_value)[0]
-    return _f32(ds.variables[name][0, k, :, :])
+    ys, xs = domain.slices()
+    return _f32(ds.variables[name][0, k, ys, xs])
 
 
 def read_levels(ds, name: str, levels) -> np.ndarray:
     idx = _level_index(ds, name, levels)
-    return _f32(ds.variables[name][0, idx, :, :])
+    ys, xs = domain.slices()
+    return _f32(ds.variables[name][0, idx, ys, xs])
 
 
 # --------------------------------------------------------------------------- one forecast run

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,6 +13,7 @@ import netCDF4
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ["NORA3_6H_DOMAIN"] = "none"   # tests use the full synthetic grid unless stated
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
@@ -23,8 +26,9 @@ T2 = dt.datetime(2020, 1, 1, 12)
 RUNS = [dt.datetime(2019, 12, 31, 18), dt.datetime(2020, 1, 1, 0), dt.datetime(2020, 1, 1, 6)]
 
 
-def _run(*args):
-    r = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True)
+def _run(*args, env=None):
+    r = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True,
+                       env={**os.environ, **(env or {})})
     print(r.stdout[-3000:], r.stderr[-3000:])
     assert r.returncode == 0
     return r.stdout
@@ -108,8 +112,52 @@ def test_end_to_end():
         _run(ROOT / "scripts" / "check_source.py", "--run", "2020-01-01T00", "--src", src)
 
 
+def test_crop_domain():
+    """Crop to a target box + buffer: same values as the full run, cut out."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        src = tmp / "src"
+        F.make(src, RUNS)
+        # target domain: a lat/lon box inside the synthetic NORA3 grid
+        lat, lon = np.meshgrid(np.linspace(53, 56, 30), np.linspace(-10, -4, 40), indexing="ij")
+        with netCDF4.Dataset(tmp / "target.nc", "w") as ds:
+            ds.createDimension("y", 30)
+            ds.createDimension("x", 40)
+            ds.createVariable("latitude", "f8", ("y", "x"))[:] = lat
+            ds.createVariable("longitude", "f8", ("y", "x"))[:] = lon
+        dom = tmp / "domain.json"
+        ref = src / "2020/01/01/00/fc2020010100_006_fp.nc"
+        _run(ROOT / "scripts" / "make_domain.py", "--target", tmp / "target.nc", "--buffer-km", 100,
+             "--nora3", ref, "--out", dom)
+        d = json.loads(dom.read_text())
+        assert d["target_coverage_by_nora3"] == 1.0
+        assert d["shape"][0] < F.NY and d["shape"][1] < F.NX
+        assert min(d["buffer_km_actual"].values()) >= 100
+
+        _run(ROOT / "scripts" / "make_6h.py", "--start", "2020-01", "--src", src, "--out", tmp / "full")
+        _run(ROOT / "scripts" / "make_6h.py", "--start", "2020-01", "--src", src, "--out", tmp / "crop",
+             env={"NORA3_6H_DOMAIN": str(dom)})
+        _run(ROOT / "scripts" / "make_invariant.py", "--date", "2020-01-01T00", "--src", src,
+             "--out", tmp / "crop", env={"NORA3_6H_DOMAIN": str(dom)})
+        ys, xs = slice(d["y_start"], d["y_stop"]), slice(d["x_start"], d["x_stop"])
+        for kind, names in (("sfc", ("t2m", "tp", "u10", "v10", "wdir10")), ("pl", ("u", "v", "t"))):
+            name = f"{kind}/2020/01/nora3_{kind}_2020010112.nc"
+            with netCDF4.Dataset(tmp / "full" / name) as full, netCDF4.Dataset(tmp / "crop" / name) as crop:
+                assert crop.variables["x"].shape[0] == d["shape"][1]
+                assert crop.variables["y"].shape[0] == d["shape"][0]
+                np.testing.assert_array_equal(crop.variables["x"][:], full.variables["x"][xs])
+                for n in names:
+                    a = full.variables[n][0][..., ys, xs]
+                    np.testing.assert_array_equal(crop.variables[n][0], a)
+        with netCDF4.Dataset(tmp / "crop" / "nora3_invariant.nc") as inv:
+            la = inv.variables["latitude"][:]
+            assert la.shape == tuple(d["shape"])
+            assert la.min() < 53 and la.max() > 56
+
+
 if __name__ == "__main__":
     test_bearing_methods_agree_with_independent_pyproj()
     test_bitround()
     test_end_to_end()
+    test_crop_domain()
     print("all tests passed")
