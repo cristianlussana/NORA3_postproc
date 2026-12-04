@@ -27,7 +27,7 @@
 # writes to  $OUT/logs/YYYY/nora3_6h_YYYYMM.log  (12 files per year folder);
 # a resubmitted task appends to the same log.
 
-REPO=${NORA3_6H_REPO:-$HOME/scripts/nora3-6h}
+REPO=${NORA3_6H_REPO:-$HOME/projects/NORA3_postproc}
 PROFILE=${NORA3_6H_PROFILE:-$HOME/etc/profile_rhel8_python.sh}
 VENV=${NORA3_6H_VENV:-}
 OUT=${NORA3_6H_OUT:-/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly}

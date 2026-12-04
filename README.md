@@ -1,4 +1,4 @@
-# nora3-6h
+# NORA3_postproc
 
 Builds a 6-hourly archive from the NORA3 hindcast (HARMONIE-AROME, 3 km), as
 close as practical to an ERA5 6-hourly extraction:
@@ -144,8 +144,8 @@ Check the real numbers after the first test month (`du -sh sfc/2020/01 pl/2020/0
 ## Setup on PPI
 
 ```bash
-cd ~/scripts && git clone <this repo> nora3-6h        # or copy the directory
-cp nora3-6h/env/profile_rhel8_python.sh ~/etc/       # if not already there
+cd ~/projects && git clone https://github.com/cristianlussana/NORA3_postproc.git
+cp NORA3_postproc/env/profile_rhel8_python.sh ~/etc/   # if not already there
 source ~/etc/profile_rhel8_python.sh
 python3 -c "import numpy, netCDF4; print(numpy.__version__, netCDF4.__version__)"
 ```
