@@ -95,7 +95,7 @@ def main(argv=None) -> int:
     want_pl = args.what in ("both", "pl")
     out = Path(args.out)
     tag = f"{first[0]:04d}{first[1]:02d}" + ("" if first == last else f"-{last[0]:04d}{last[1]:02d}")
-    missing_log = out / "logs" / "missing" / f"missing_{tag}.txt"
+    missing_log = out / "logs" / f"{first[0]:04d}" / f"missing_{tag}.txt"
 
     log.info("months %04d-%02d .. %04d-%02d  what=%s  src=%s  out=%s",
              *first, *last, args.what, args.src, args.out)

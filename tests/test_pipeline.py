@@ -61,7 +61,7 @@ def test_end_to_end():
         assert files == ["nora3_sfc_2020010106.nc", "nora3_sfc_2020010112.nc"], files
         assert sorted(p.name for p in (out / "pl").rglob("*.nc")) == [
             "nora3_pl_2020010106.nc", "nora3_pl_2020010112.nc"]
-        assert (out / "logs" / "missing" / "missing_202001.txt").exists()
+        assert (out / "logs" / "2020" / "missing_202001.txt").exists()
 
         for T in (T1, T2):
             run_a, run_b = T - dt.timedelta(hours=12), T - dt.timedelta(hours=6)

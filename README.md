@@ -32,11 +32,21 @@ tests/                 end-to-end test on synthetic NORA3 files
 
 ```
 /lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly/
-├── sfc/YYYY/MM/nora3_sfc_YYYYMMDDHH.nc
-├── pl/YYYY/MM/nora3_pl_YYYYMMDDHH.nc
 ├── nora3_invariant.nc
-└── logs/{sge,missing}/
+├── sfc/
+│   └── YYYY/                         66 year folders
+│       └── MM/                       12 month folders per year
+│           └── nora3_sfc_YYYYMMDDHH.nc   112-124 files per folder
+├── pl/
+│   └── YYYY/MM/nora3_pl_YYYYMMDDHH.nc    same layout
+└── logs/
+    └── YYYY/                         one folder per year
+        ├── nora3_6h_YYYYMM.log       one log per month (SGE task)
+        └── missing_YYYYMM.txt        only if inputs were missing
 ```
+
+No folder holds more than 124 files. SGE's own `.o` files are not written
+(`-o /dev/null`); each task logs to `logs/YYYY/nora3_6h_YYYYMM.log`.
 
 ### Time convention
 
@@ -169,9 +179,8 @@ source ~/venvs/nora3/bin/activate && pip install netCDF4
 3. **Test one month in the queue** and check time, memory and file sizes:
 
    ```bash
-   OUT=/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly
-   mkdir -p $OUT/logs/sge
    qsub -t 709 scripts/submit_6h.sh       # 2020-01
+   tail -f /lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly/logs/2020/nora3_6h_202001.log
    ```
 
    The log shows the time per step, the wind-check RMS and the peak memory.
@@ -193,7 +202,7 @@ Task number for a month: `(year − 1961) * 12 + month`.
 * Leftover `*.tmp*` files from killed jobs can be deleted:
   `find $OUT -name '*.nc.tmp*' -delete`.
 * If a source file is missing, the step is skipped (no file with NaNs is
-  written) and listed in `logs/missing/missing_YYYYMM.txt`.
+  written) and listed in `logs/YYYY/missing_YYYYMM.txt`.
 
 ### Interactive use
 
