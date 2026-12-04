@@ -1,1 +1,217 @@
-# NORA3_postproc
+# nora3-6h
+
+Builds a 6-hourly archive from the NORA3 hindcast (HARMONIE-AROME, 3 km), as
+close as practical to an ERA5 6-hourly extraction:
+
+* one surface file and one pressure-level file every 6 hours (00/06/12/18 UTC),
+  1961–2026,
+* on the native NORA3 Lambert grid (889 × 1489),
+* native NORA3 units, except the winds: **all winds are true eastward/northward
+  components (ERA5 convention)**.
+
+The next step (not here yet) aggregates these files into daily values in a Zarr
+store for ML training.
+
+## Layout
+
+```
+nora3_6h/config.py     paths, variables, levels, metadata, precision  <- edit here
+nora3_6h/process.py    reads NORA3 hours, de-accumulates, builds one step
+nora3_6h/winds.py      grid -> east/north wind rotation (+ checks)
+nora3_6h/compress.py   BitRound precision reduction
+nora3_6h/writer.py     netCDF output (compressed, atomic write)
+scripts/make_6h.py     main program (months or SGE array task)
+scripts/make_invariant.py  lat/lon, z, lsm, grid bearing (run once)
+scripts/check_source.py    sanity check of the source files (run first)
+scripts/submit_6h.sh   SGE array job
+env/profile_rhel8_python.sh  Python environment (copy to ~/etc/)
+tests/                 end-to-end test on synthetic NORA3 files
+```
+
+## Output
+
+```
+/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly/
+├── sfc/YYYY/MM/nora3_sfc_YYYYMMDDHH.nc
+├── pl/YYYY/MM/nora3_pl_YYYYMMDDHH.nc
+├── nora3_invariant.nc
+└── logs/{sge,missing}/
+```
+
+### Time convention
+
+The file valid at **T** covers the window **(T−6h, T]**.
+
+| Hours | Taken from |
+|---|---|
+| T−5, T−4, T−3 | run T−12h, leads +7, +8, +9 |
+| T−2, T−1, T   | run T−6h,  leads +4, +5, +6 |
+| instantaneous at T | run T−6h, lead +6 |
+| accumulated | [acc(+9) − acc(+6)] of run T−12h + [acc(+6) − acc(+3)] of run T−6h |
+
+Lead +3 is used only as the start value for de-accumulation. Negative values of
+`tp`, `sf`, `ssrd`, `strd` after de-accumulation (round-off) are set to 0.
+
+### Surface file (20 variables)
+
+| Name | NORA3 source | Units | 6-hourly value |
+|---|---|---|---|
+| t2m | air_temperature_2m | K | mean of the 6 hourly values T−5h..T |
+| mx2t | air_temperature_max (last hour) | K | max over (T−6h, T] |
+| mn2t | air_temperature_min (last hour) | K | min over (T−6h, T] |
+| fg10 | √(x_wind_gust_10m² + y_wind_gust_10m²) | m s-1 | max over the 6 hours |
+| tp | precipitation_amount_acc | kg m-2 | 6 h sum |
+| sf | snowfall_amount_acc (snow+graupel+hail) | kg m-2 | 6 h sum |
+| ssrd | integral_of_surface_downwelling_shortwave_flux_in_air_wrt_time | J m-2 | 6 h sum |
+| strd | integral_of_surface_downwelling_longwave_flux_in_air_wrt_time | J m-2 | 6 h sum |
+| e | water_evaporation_amount (NORA3 sign) | kg m-2 | 6 h sum |
+| es | surface_snow_sublimation_amount_acc (NORA3 sign) | kg m-2 | 6 h sum |
+| msl | air_pressure_at_sea_level | Pa | at T |
+| sp | surface_air_pressure | Pa | at T |
+| q2m | specific_humidity_2m | kg kg-1 | at T |
+| tcc | cloud_area_fraction at height 0 | 1 | at T |
+| tcwv | lwe_thickness_of_atmosphere_mass_content_of_water_vapor | **m** | at T |
+| sd | liquid_water_content_of_surface_snow (SWE) | kg m-2 | at T |
+| u10, v10 | x_wind_10m, y_wind_10m, **rotated** | m s-1 | at T |
+| si10 | from u10, v10 | m s-1 | at T |
+| wdir10 | from u10, v10 | degree | at T |
+
+`e` and `es` are kept separate because it is not documented whether
+`water_evaporation_amount` already includes snow sublimation. Check the sign
+with `scripts/check_source.py` (ERA5 uses negative = evaporation).
+
+### Pressure-level file
+
+500, 700, 850, 925 hPa; instantaneous at T.
+
+| Name | NORA3 source | Units |
+|---|---|---|
+| z | geopotential_pl | m2 s-2 |
+| t | air_temperature_pl | K |
+| r | relative_humidity_pl | 1 (fraction) |
+| u, v | x_wind_pl, y_wind_pl, **rotated** | m s-1 |
+| w | upward_air_velocity_pl (positive upward) | m s-1 |
+
+### Winds
+
+NORA3 stores `x_wind`/`y_wind` along the Lambert grid axes, which are rotated
+relative to east/north by up to ~117° at the eastern edge of the domain (~48°
+at Oslo). All winds in the archive are rotated to the standard meteorological
+(ERA5) convention:
+
+* `u` > 0: wind blowing **towards the east**; `v` > 0: **towards the north**
+* `wdir10`: direction the wind blows **from**, clockwise from true north
+  (0 = from north, 90 = from east)
+
+The rotation angle comes from the Lambert projection parameters and is checked
+against an independent estimate from the lat/lon fields. In addition, every
+step compares the rotated `u10`/`v10` with NORA3's own `wind_speed`/`wind_direction`;
+if the RMS difference exceeds 0.25 m/s the job **stops** instead of writing
+wrong winds. The angle is stored as `grid_bearing` in `nora3_invariant.nc`.
+
+### Precision and compression
+
+Values are rounded to a fixed number of significant mantissa bits (BitRound,
+relative precision 2^-keepbits) and then compressed with zlib. Zeros stay zero.
+
+| keepbits | relative precision | variables |
+|---|---|---|
+| 16 | 1.5e-5 (≈1 Pa for pressure) | msl, sp |
+| 14 | 6e-5 (≈0.02 K for temperature) | t2m, mx2t, mn2t, t, z |
+| 12 | 2.4e-4 | all others |
+
+Change per variable in `config.py` (`keepbits=23` = lossless).
+
+### Estimated size (1961–2026, 96 424 steps)
+
+| | per file (uncompressed) | total uncompressed | expected compressed |
+|---|---|---|---|
+| sfc (20 fields) | 106 MB | ~10 TB | ~2.5–3.5 TB |
+| pl (24 fields) | 127 MB | ~12 TB | ~3–4.5 TB |
+
+Check the real numbers after the first test month (`du -sh sfc/2020/01 pl/2020/01`).
+
+## Setup on PPI
+
+```bash
+cd ~/scripts && git clone <this repo> nora3-6h        # or copy the directory
+cp nora3-6h/env/profile_rhel8_python.sh ~/etc/       # if not already there
+source ~/etc/profile_rhel8_python.sh
+python3 -c "import numpy, netCDF4; print(numpy.__version__, netCDF4.__version__)"
+```
+
+If `netCDF4` is missing in the module Python:
+
+```bash
+python3 -m venv --system-site-packages ~/venvs/nora3
+source ~/venvs/nora3/bin/activate && pip install netCDF4
+# then submit with:  qsub -v NORA3_6H_VENV=nora3 ...
+```
+
+## Running
+
+1. **Check the source files** (interactive, a few seconds):
+
+   ```bash
+   python3 scripts/check_source.py --run 2020-07-01T00
+   ```
+
+   Confirm that the accumulated columns grow with lead time, look at the
+   sign of `e`/`es`, and that the wind check reports a small RMS for the
+   rotated wind and a large one for the unrotated wind.
+
+2. **Invariant file** (once):
+
+   ```bash
+   python3 scripts/make_invariant.py --date 2020-01-01T00
+   ```
+
+3. **Test one month in the queue** and check time, memory and file sizes:
+
+   ```bash
+   OUT=/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly
+   mkdir -p $OUT/logs/sge
+   qsub -t 709 scripts/submit_6h.sh       # 2020-01
+   ```
+
+   The log shows the time per step, the wind-check RMS and the peak memory.
+   Adjust `h_rt` / `h_rss` in `submit_6h.sh` if needed.
+
+4. **Everything** (792 tasks, max. 25 at a time):
+
+   ```bash
+   qsub scripts/submit_6h.sh
+   ```
+
+Task number for a month: `(year − 1961) * 12 + month`.
+
+### Restarts and gaps
+
+* Existing output files are skipped; files are written as `*.tmp<pid>` and
+  renamed when complete. Rerunning a task only fills what is missing. Use
+  `--overwrite` to recreate.
+* Leftover `*.tmp*` files from killed jobs can be deleted:
+  `find $OUT -name '*.nc.tmp*' -delete`.
+* If a source file is missing, the step is skipped (no file with NaNs is
+  written) and listed in `logs/missing/missing_YYYYMM.txt`.
+
+### Interactive use
+
+```bash
+python3 scripts/make_6h.py --start 2020-01 --end 2020-03          # three months
+python3 scripts/make_6h.py --start 2020-01 --dry-run              # list missing inputs
+python3 scripts/make_6h.py --start 2020-01 --what pl              # only pressure levels
+```
+
+## Tests
+
+```bash
+pip install pyproj pytest     # test-only dependencies
+python3 -m pytest tests       # or: python3 tests/test_pipeline.py
+```
+
+The test writes small synthetic NORA3 files whose fields are known functions of
+run and lead time (winds built from known true u/v and converted to grid
+components with pyproj), runs the whole chain, and checks every aggregation,
+the de-accumulation, the wind rotation, restart behaviour and the invariant
+file.

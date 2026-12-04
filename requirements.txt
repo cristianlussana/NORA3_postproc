@@ -1,0 +1,6 @@
+# runtime
+numpy>=1.21
+netCDF4>=1.5
+# tests only
+pyproj>=3.0
+pytest
