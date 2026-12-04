@@ -1,0 +1,59 @@
+{
+  "target": "https://thredds.met.no/thredds/dodsC/metpplatest/met_analysis_1_0km_nordic_20261201T10Z.nc",
+  "target_shape": [
+    2321,
+    1796
+  ],
+  "buffer_km_requested": 200.0,
+  "buffer_km_actual": {
+    "west": 203.6,
+    "east": -474.5,
+    "south": 203.4,
+    "north": 201.6
+  },
+  "target_coverage_by_nora3": 0.9413,
+  "y_start": 175,
+  "y_stop": 1261,
+  "x_start": 3,
+  "x_stop": 889,
+  "shape": [
+    1086,
+    886
+  ],
+  "nora3_ny": 1489,
+  "nora3_nx": 889,
+  "x_first": 787360.875,
+  "y_first": -745477.0,
+  "corners_lat_lon": {
+    "SW": [
+      58.838,
+      -28.314
+    ],
+    "SE": [
+      47.338,
+      6.251
+    ],
+    "NW": [
+      83.558,
+      34.407
+    ],
+    "NE": [
+      60.396,
+      51.082
+    ]
+  },
+  "fraction_of_nora3_grid": 0.7269,
+  "nora3_reference": "fc2020010100_006_fp.nc",
+  "projection": {
+    "grid_mapping_name": "lambert_conformal_conic",
+    "standard_parallel": [
+      66.3,
+      66.3
+    ],
+    "longitude_of_central_meridian": -42.0,
+    "latitude_of_projection_origin": 66.3,
+    "earth_radius": 6371000.0,
+    "proj4": "+proj=lcc +lat_0=66.3 +lon_0=-42 +lat_1=66.3 +lat_2=66.3 +no_defs +R=6.371e+06"
+  },
+  "created": "2026-12-04T13:53:10Z"
+}
