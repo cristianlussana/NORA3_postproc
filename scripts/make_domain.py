@@ -81,11 +81,16 @@ def main(argv=None) -> int:
             if lat_v.ndim != 2:
                 raise ValueError(f"{args.lat} in the target must be 2-D, has dims {lat_v.dimensions}")
             tny, tnx = lat_v.shape
-            blat = np.concatenate([lat_v[0, :], lat_v[-1, :], lat_v[:, 0], lat_v[:, -1]])
-            blon = np.concatenate([lon_v[0, :], lon_v[-1, :], lon_v[:, 0], lon_v[:, -1]])
-            step = max(1, min(tny, tnx) // 200)
-            ilat = np.asarray(lat_v[::step, ::step], dtype=float)
-            ilon = np.asarray(lon_v[::step, ::step], dtype=float)
+            # one request per variable: strided or many small reads over OPeNDAP can be
+            # split into very many requests and get rejected (HTTP 429 Too Many Requests)
+            lat_all = np.asarray(lat_v[:], dtype=float)
+            lon_all = np.asarray(lon_v[:], dtype=float)
+        blat = np.concatenate([lat_all[0, :], lat_all[-1, :], lat_all[:, 0], lat_all[:, -1]])
+        blon = np.concatenate([lon_all[0, :], lon_all[-1, :], lon_all[:, 0], lon_all[:, -1]])
+        step = max(1, min(tny, tnx) // 200)
+        ilat = lat_all[::step, ::step]
+        ilon = lon_all[::step, ::step]
+        del lat_all, lon_all
 
         tx, ty = lcc_forward(blat, blon, proj)
         k = float(np.max(map_factor(blat, proj)))          # >= true distance everywhere
