@@ -160,4 +160,40 @@ if __name__ == "__main__":
     test_bitround()
     test_end_to_end()
     test_crop_domain()
+    test_check_archive()
     print("all tests passed")
+
+
+def test_check_archive():
+    """check_archive.py finds missing files, explains them, and checks values."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        src, out = tmp / "src", tmp / "out"
+        F.make(src, RUNS)
+        _run(ROOT / "scripts" / "make_6h.py", "--start", "2020-01", "--src", src, "--out", out)
+        _run(ROOT / "scripts" / "make_invariant.py", "--date", "2020-01-01T00", "--src", src, "--out", out)
+        chk = [sys.executable, str(ROOT / "scripts" / "check_archive.py"), "--start", "2020-01",
+               "--end", "2020-01", "--out", str(out)]
+
+        r = subprocess.run(chk + ["--level", "values"], capture_output=True, text=True)
+        print(r.stdout)
+        assert r.returncode == 1                       # most steps have no source data
+        assert "source data missing: 122 steps" in r.stdout
+        assert "all files OK" in r.stdout
+        assert "job problem" not in r.stdout and "qsub -t" not in r.stdout
+
+        # a lost file that is not explained by missing source data -> resubmit hint
+        (out / "sfc/2020/01/nora3_sfc_2020010112.nc").unlink()
+        (out / "pl/2020/01/nora3_pl_2020010106.nc.tmp123").write_text("x")
+        r = subprocess.run(chk, capture_output=True, text=True)
+        print(r.stdout)
+        assert "job problem" in r.stdout or "job not run" in r.stdout
+        assert "qsub -t 709 scripts/submit_6h.sh" in r.stdout
+        assert "LEFTOVER TEMPORARY FILES: 1" in r.stdout
+
+        # a value out of range is reported
+        with netCDF4.Dataset(out / "sfc/2020/01/nora3_sfc_2020010106.nc", "a") as ds:
+            ds.variables["t2m"][0, 0, 0] = 400.0
+        r = subprocess.run(chk + ["--level", "values"], capture_output=True, text=True)
+        assert "t2m: range" in r.stdout
+        assert list((out / "checks").glob("check_*.txt"))

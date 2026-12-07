@@ -25,6 +25,8 @@ scripts/make_invariant.py  lat/lon, z, lsm, grid bearing (run once)
 scripts/make_domain.py     crop of the NORA3 grid -> domain.json
 nora3_6h/domain.py         reads domain.json, crop used everywhere
 scripts/check_source.py    sanity check of the source files (run first)
+scripts/check_archive.py   completeness / sanity check of the finished archive
+scripts/submit_check.sh    SGE array job: full value check, one year per task
 scripts/submit_6h.sh   SGE array job
 env/profile_rhel8_python.sh  Python environment (copy to ~/etc/)
 tests/                 end-to-end test on synthetic NORA3 files
@@ -237,6 +239,32 @@ Task number for a month: `(year − 1961) * 12 + month`.
 python3 scripts/make_6h.py --start 2020-01 --end 2020-03          # three months
 python3 scripts/make_6h.py --start 2020-01 --dry-run              # list missing inputs
 python3 scripts/make_6h.py --start 2020-01 --what pl              # only pressure levels
+```
+
+## Checking the archive
+
+```bash
+python3 scripts/check_archive.py                    # all of 1961-2026: files present? (minutes)
+python3 scripts/check_archive.py --year 2020 --level open     # + open every file
+qsub scripts/submit_check.sh                        # + read every field, one year per task
+```
+
+* **exist** (default): every sfc/pl file of every 6-hourly step is there, no
+  leftover `*.nc.tmp*`, no file much smaller than the median. Each gap is
+  explained from the logs: `source data missing` (listed by make_6h),
+  `job not run` (no log for the month) or `job problem (...)` (killed or
+  failed). For the last two it prints the `qsub -t ...` lines to resubmit.
+* **open**: also checks variables, grid size (domain), pressure levels and the
+  time value of every file.
+* **values**: also reads every field: no NaN, values in plausible ranges
+  (table `RANGES` in the script), `mx2t >= mn2t`.
+
+The full report goes to `checks/check_<period>_<level>.txt`; exit code 0 = OK.
+The queue job writes `checks/check_YYYY01-YYYY12_values.txt` per year and logs
+to `logs/checks/`. Summary of all years:
+
+```bash
+grep -H "RESULT" /lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly/checks/*_values.txt
 ```
 
 ## Tests

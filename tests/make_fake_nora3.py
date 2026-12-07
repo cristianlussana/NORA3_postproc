@@ -140,7 +140,7 @@ def write_fp(root: Path, run: dt.datetime, lead: int):
 
         lv = np.asarray(PLEV, dtype=float)[:, None, None]
         put_pl("air_temperature_pl", 200.0 + 0.08 * lv + 0.0 * II, 0.001)
-        put_pl("geopotential_pl", 9.81 * (16000.0 - 15.0 * lv) + 0.0 * II, 0.001)
+        put_pl("geopotential_pl", 9.81 * (10000.0 - 9.5 * lv) + 0.0 * II, 0.001)
         put_pl("relative_humidity_pl", 0.5 + 0.0003 * lv + 0.0 * II, 0.0001)
         put_pl("upward_air_velocity_pl", 0.01 * (lv / 1000.0) + 0.0 * II, 0.0001)
         up = np.stack([true_wind(vh, 1.0 + k / 10.0)[0] for k in range(16)])
