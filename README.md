@@ -26,6 +26,7 @@ scripts/make_domain.py     crop of the NORA3 grid -> domain.json
 nora3_6h/domain.py         reads domain.json, crop used everywhere
 scripts/check_source.py    sanity check of the source files (run first)
 scripts/check_archive.py   completeness / sanity check of the finished archive
+scripts/compare_tcc.py     chooses how to derive tcc where NORA3 lacks it
 scripts/submit_check.sh    SGE array job: full value check, one year per task
 scripts/submit_6h.sh   SGE array job
 env/profile_rhel8_python.sh  Python environment (copy to ~/etc/)
@@ -114,6 +115,14 @@ Lead +3 is used only as the start value for de-accumulation. Negative values of
 | u10, v10 | x_wind_10m, y_wind_10m, **rotated** | m s-1 | at T |
 | si10 | from u10, v10 | m s-1 | at T |
 | wdir10 | from u10, v10 | degree | at T |
+
+**Total cloud cover:** in 2010-08 .. 2012-01 the NORA3 fp files have no
+`cloud_area_fraction`. There `tcc` is derived from low/medium/high cloud cover
+(`TCC_FALLBACK_METHOD` in config.py: random overlap 1-(1-L)(1-M)(1-H), or
+maximum overlap). Those files have `tcc:source = "DERIVED: ..."` and a global
+`warning` attribute; elsewhere `tcc:source` names the NORA3 variable.
+`scripts/compare_tcc.py` compares both methods with the real total cloud cover
+on periods where all fields exist.
 
 `e` and `es` are kept separate because it is not documented whether
 `water_evaporation_amount` already includes snow sublimation. Check the sign

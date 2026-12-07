@@ -57,6 +57,14 @@ SRC_WS10 = "wind_speed"               # used only to check the wind rotation
 SRC_WD10 = "wind_direction"           # used only to check the wind rotation
 SRC_CLOUD = "cloud_area_fraction"     # 13 heights; total cloud cover is at height 0
 TCC_HEIGHT = 0.0
+# Some periods (e.g. 2010-08 .. 2012-01) have no cloud_area_fraction in the fp
+# files. Total cloud cover is then derived from low/medium/high cloud cover:
+#   "random": 1 - (1-L)(1-M)(1-H)   (random overlap between the three layers)
+#   "max":    max(L, M, H)          (maximum overlap)
+# Choose with scripts/compare_tcc.py on periods where both are available.
+SRC_CLOUD_LMH = ("low_type_cloud_area_fraction", "medium_type_cloud_area_fraction",
+                 "high_type_cloud_area_fraction")
+TCC_FALLBACK_METHOD = "random"
 
 # out name -> (source variable accumulated from forecast start, clip negatives to 0)
 ACCUMULATED = {

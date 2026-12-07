@@ -60,16 +60,18 @@ def main(argv=None) -> int:
                 wind_msg = (f"wind check at +6: RMS(rotated - from speed/dir) = "
                             f"{np.sqrt(np.nanmean((u-ur)**2+(v-vr)**2)):.4f} m/s; "
                             f"RMS(unrotated - from speed/dir) = {np.sqrt(np.nanmean((x-ur)**2+(y-vr)**2)):.4f} m/s")
-                k = _level_index(ds, C.SRC_CLOUD, C.TCC_HEIGHT)
                 kp = _level_index(ds, "air_temperature_pl", C.PRESSURE_LEVELS)
-                lev_msg = (f"total cloud cover = {C.SRC_CLOUD}[height index {k}]; "
-                           f"pressure level indices {kp} for {C.PRESSURE_LEVELS} hPa")
-                tcc_all = [float(np.nanmean(ds.variables[C.SRC_CLOUD][0, i])) for i in
-                           range(ds.variables[C.SRC_CLOUD].shape[1])]
-                cl_msg = "domain mean of cloud_area_fraction per height: " + ", ".join(f"{c:.2f}" for c in tcc_all)
-                parts = {n: float(np.nanmean(read2d(ds, n))) for n in
-                         ("low_type_cloud_area_fraction", "medium_type_cloud_area_fraction",
-                          "high_type_cloud_area_fraction") if n in ds.variables}
+                lev_msg = f"pressure level indices {kp} for {C.PRESSURE_LEVELS} hPa"
+                if C.SRC_CLOUD in ds.variables:
+                    k = _level_index(ds, C.SRC_CLOUD, C.TCC_HEIGHT)
+                    tcc_all = [float(np.nanmean(ds.variables[C.SRC_CLOUD][0, i])) for i in
+                               range(ds.variables[C.SRC_CLOUD].shape[1])]
+                    cl_msg = (f"total cloud cover = {C.SRC_CLOUD}[height index {k}]; domain mean per height: "
+                              + ", ".join(f"{c:.2f}" for c in tcc_all))
+                else:
+                    cl_msg = (f"WARNING: {C.SRC_CLOUD} missing -> tcc will be derived from low/medium/high "
+                              f"({C.TCC_FALLBACK_METHOD} overlap)")
+                parts = {n: float(np.nanmean(read2d(ds, n))) for n in C.SRC_CLOUD_LMH if n in ds.variables}
     print()
     if rot is not None:
         print(wind_msg)

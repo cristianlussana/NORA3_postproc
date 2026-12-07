@@ -59,6 +59,35 @@ def read_levels(ds, name: str, levels) -> np.ndarray:
     return _f32(ds.variables[name][0, idx, ys, xs])
 
 
+# --------------------------------------------------------------------------- total cloud cover
+TCC_SOURCE_DIRECT = f"NORA3 {C.SRC_CLOUD} at height {C.TCC_HEIGHT:g} m"
+
+
+def tcc_from_layers(low, med, high, method: str = C.TCC_FALLBACK_METHOD) -> np.ndarray:
+    """Total cloud cover from low/medium/high cloud cover (fractions 0..1)."""
+    if method == "random":
+        tcc = 1.0 - (1.0 - low) * (1.0 - med) * (1.0 - high)
+    elif method == "max":
+        tcc = np.fmax(np.fmax(low, med), high)
+    else:
+        raise ValueError(f"unknown TCC_FALLBACK_METHOD {method!r}")
+    return np.clip(tcc, 0.0, 1.0).astype(np.float32)
+
+
+def tcc_fallback_description(method: str = C.TCC_FALLBACK_METHOD) -> str:
+    formula = {"random": "1-(1-L)(1-M)(1-H) (random overlap)", "max": "max(L,M,H) (maximum overlap)"}[method]
+    return (f"DERIVED: {C.SRC_CLOUD} not in the NORA3 file; total cloud cover = {formula} "
+            f"from {', '.join(C.SRC_CLOUD_LMH)}")
+
+
+def read_tcc(ds) -> tuple[np.ndarray, str]:
+    """Total cloud cover and a description of where it came from."""
+    if C.SRC_CLOUD in ds.variables:
+        return read2d(ds, C.SRC_CLOUD, C.TCC_HEIGHT), TCC_SOURCE_DIRECT
+    low, med, high = (read2d(ds, n) for n in C.SRC_CLOUD_LMH)
+    return tcc_from_layers(low, med, high), tcc_fallback_description()
+
+
 # --------------------------------------------------------------------------- one forecast run
 @dataclass
 class Part:
@@ -112,7 +141,7 @@ def read_part(src_root, run: dt.datetime, lead0: int, lead1: int, rot: Rotation,
             if lead == lead1 and want_inst:
                 for k, src in C.INSTANT.items():
                     p.inst[k] = read2d(ds, src)
-                p.inst["tcc"] = read2d(ds, C.SRC_CLOUD, C.TCC_HEIGHT)
+                p.inst["tcc"], p.inst["_tcc_source"] = read_tcc(ds)
             if lead == lead1 and want_pl:
                 for k, src in C.PL_SCALAR.items():
                     p.pl[k] = read_levels(ds, src, C.PRESSURE_LEVELS)
@@ -161,6 +190,7 @@ class StepResult:
     source_files: list
     wind_check_rms: float
     n_negative: dict
+    tcc_source: str = ""
 
 
 def build_step(src_root, valid: dt.datetime, rot: Rotation,
@@ -203,4 +233,5 @@ def build_step(src_root, valid: dt.datetime, rot: Rotation,
             sfc[k] = b.inst[k]
     pl = b.pl if want_pl else None
     return StepResult(valid=valid, sfc=sfc, pl=pl, source_files=files,
-                      wind_check_rms=b.inst.get("_wind_check_rms", float("nan")), n_negative=n_neg)
+                      wind_check_rms=b.inst.get("_wind_check_rms", float("nan")), n_negative=n_neg,
+                      tcc_source=b.inst.get("_tcc_source", ""))

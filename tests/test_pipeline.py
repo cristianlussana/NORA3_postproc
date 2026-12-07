@@ -155,12 +155,35 @@ def test_crop_domain():
             assert la.min() < 53 and la.max() > 56
 
 
+def test_tcc_fallback():
+    """Without cloud_area_fraction, tcc is derived from low/medium/high and flagged."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        src, out = tmp / "src", tmp / "out"
+        F.make(src, RUNS, no_tcc_runs=(dt.datetime(2020, 1, 1, 6),))   # run B of T2
+        _run(ROOT / "scripts" / "make_6h.py", "--start", "2020-01", "--src", src, "--out", out)
+        with netCDF4.Dataset(out / "sfc/2020/01/nora3_sfc_2020010106.nc") as ds:
+            _close(ds.variables["tcc"][0], 0.7)
+            assert not ds.variables["tcc"].source.startswith("DERIVED")
+            assert "warning" not in ds.ncattrs()
+        with netCDF4.Dataset(out / "sfc/2020/01/nora3_sfc_2020010112.nc") as ds:
+            _close(ds.variables["tcc"][0], 1 - 0.7 * 0.8 * 0.6)
+            assert ds.variables["tcc"].source.startswith("DERIVED")
+            assert "tcc is derived" in ds.warning
+        stdout = _run(ROOT / "scripts" / "compare_tcc.py", "--src", src, "--runs",
+                      "2020-01-01T00", "2020-01-01T06")
+        assert "no cloud_area_fraction" in stdout and "lowest RMSE" in stdout
+        stdout = _run(ROOT / "scripts" / "check_source.py", "--run", "2020-01-01T06", "--src", src)
+        assert "tcc will be derived" in stdout
+
+
 if __name__ == "__main__":
     test_bearing_methods_agree_with_independent_pyproj()
     test_bitround()
     test_end_to_end()
     test_crop_domain()
     test_check_archive()
+    test_tcc_fallback()
     print("all tests passed")
 
 

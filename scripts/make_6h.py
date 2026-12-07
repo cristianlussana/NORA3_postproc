@@ -146,14 +146,17 @@ def main(argv=None) -> int:
                 continue
 
             if do_sfc:
-                write_sfc(p_sfc, valid, res.sfc, grid, res.source_files, args.complevel)
+                write_sfc(p_sfc, valid, res.sfc, grid, res.source_files, args.complevel,
+                          var_attrs={"tcc": {"source": res.tcc_source}})
             if do_pl:
                 write_pl(p_pl, valid, res.pl, grid, res.source_files[-1:], args.complevel)
             n_done += 1
             neg = {k: v for k, v in res.n_negative.items() if v}
-            log.info("%s done in %.1fs  wind-check rms=%.3f m/s%s  peak mem %.0f MB",
+            log.info("%s done in %.1fs  wind-check rms=%.3f m/s%s%s  peak mem %.0f MB",
                      f"{valid:%Y-%m-%d %H}", time.time() - t0, res.wind_check_rms,
-                     f"  negatives clipped: {neg}" if neg else "", peak_mem_mb())
+                     f"  negatives clipped: {neg}" if neg else "",
+                     "  tcc DERIVED from L/M/H" if res.tcc_source.startswith("DERIVED") else "",
+                     peak_mem_mb())
 
     if missing_lines:
         missing_log.parent.mkdir(parents=True, exist_ok=True)

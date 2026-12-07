@@ -72,7 +72,7 @@ def t2m(vh):
     return 260.0 + 0.1 * vh + 0.01 * JJ
 
 
-def write_fp(root: Path, run: dt.datetime, lead: int):
+def write_fp(root: Path, run: dt.datetime, lead: int, with_tcc: bool = True):
     valid = run + dt.timedelta(hours=lead)
     vh = hours(valid)
     p = root / f"{run:%Y/%m/%d/%H}" / f"fc{run:%Y%m%d%H}_{lead:03d}_fp.nc"
@@ -118,9 +118,13 @@ def write_fp(root: Path, run: dt.datetime, lead: int):
         put("y_wind_10m", y, "height4")
         put("wind_speed", np.hypot(u, v), "height4")
         put("wind_direction", np.degrees(np.arctan2(-u, -v)) % 360.0, "height4")
-        cl = ds.createVariable("cloud_area_fraction", "f4", ("time", "height3", "y", "x"))
-        cl[0] = np.full((13, NY, NX), 0.2)
-        cl[0, 0] = 0.7
+        if with_tcc:   # missing in some NORA3 periods (2010-08 .. 2012-01)
+            cl = ds.createVariable("cloud_area_fraction", "f4", ("time", "height3", "y", "x"))
+            cl[0] = np.full((13, NY, NX), 0.2)
+            cl[0, 0] = 0.7
+        put("low_type_cloud_area_fraction", np.full((NY, NX), 0.3))
+        put("medium_type_cloud_area_fraction", np.full((NY, NX), 0.2))
+        put("high_type_cloud_area_fraction", np.full((NY, NX), 0.4))
         put("precipitation_amount_acc", rate(run) * lead)
         put("snowfall_amount_acc", rate(run, 0.3) * lead)
         put("integral_of_surface_downwelling_shortwave_flux_in_air_wrt_time", rate(run, 3600.0 * 100) * lead)
@@ -163,8 +167,8 @@ def write_sfx(root: Path, run: dt.datetime, lead: int):
         v[0, 0] = np.ma.masked_where(land, np.full((NY, NX), 280.0))
 
 
-def make(root: Path, runs, leads=range(3, 10)):
+def make(root: Path, runs, leads=range(3, 10), no_tcc_runs=()):
     for run in runs:
         for lead in leads:
-            write_fp(root, run, lead)
+            write_fp(root, run, lead, with_tcc=run not in no_tcc_runs)
         write_sfx(root, run, 6)

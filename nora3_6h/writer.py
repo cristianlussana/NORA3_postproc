@@ -99,14 +99,18 @@ TIME_ATTR = ("Aggregated variables cover the window (T-6h, T] where T is the val
 
 
 def write_sfc(path: Path, valid: dt.datetime, fields: dict, grid: Grid, sources: list,
-              complevel: int = C.COMPLEVEL):
+              complevel: int = C.COMPLEVEL, var_attrs: dict | None = None):
+    """var_attrs: extra attributes per variable, e.g. {"tcc": {"source": "..."}}."""
+    var_attrs = var_attrs or {}
     tmp = _atomic(path)
+    extra = {"time_convention": TIME_ATTR, "source_files": " ".join(sources)}
+    if "tcc" in var_attrs and var_attrs["tcc"].get("source", "").startswith("DERIVED"):
+        extra["warning"] = "tcc is derived from low/medium/high cloud cover in this file (see tcc:source)"
     with netCDF4.Dataset(tmp, "w", format="NETCDF4") as ds:
-        _common(ds, grid, "NORA3 6-hourly surface fields",
-                {"time_convention": TIME_ATTR, "source_files": " ".join(sources)})
+        _common(ds, grid, "NORA3 6-hourly surface fields", extra)
         _time(ds, valid)
         for name, meta in C.SFC_META.items():
-            _put(ds, name, fields[name], ("time", "y", "x"), meta, complevel)
+            _put(ds, name, fields[name], ("time", "y", "x"), {**meta, **var_attrs.get(name, {})}, complevel)
     os.replace(tmp, path)
 
 
