@@ -27,6 +27,7 @@ nora3_6h/domain.py         reads domain.json, crop used everywhere
 scripts/check_source.py    sanity check of the source files (run first)
 scripts/check_archive.py   completeness / sanity check of the finished archive
 scripts/compare_tcc.py     chooses how to derive tcc where NORA3 lacks it
+scripts/fix_tcwv_units.py  corrects tcwv units in existing files (+ submit_fix_tcwv.sh)
 scripts/submit_check.sh    SGE array job: full value check, one year per task
 scripts/submit_6h.sh   SGE array job
 env/profile_rhel8_python.sh  Python environment (copy to ~/etc/)
@@ -110,7 +111,7 @@ Lead +3 is used only as the start value for de-accumulation. Negative values of
 | sp | surface_air_pressure | Pa | at T |
 | q2m | specific_humidity_2m | kg kg-1 | at T |
 | tcc | cloud_area_fraction at height 0 | 1 | at T |
-| tcwv | lwe_thickness_of_atmosphere_mass_content_of_water_vapor | **m** | at T |
+| tcwv | lwe_thickness_of_atmosphere_mass_content_of_water_vapor | kg m-2 (NORA3 says m: wrong) | at T |
 | sd | liquid_water_content_of_surface_snow (SWE) | kg m-2 | at T |
 | u10, v10 | x_wind_10m, y_wind_10m, **rotated** | m s-1 | at T |
 | si10 | from u10, v10 | m s-1 | at T |
@@ -266,7 +267,16 @@ qsub scripts/submit_check.sh                        # + read every field, one ye
 * **open**: also checks variables, grid size (domain), pressure levels and the
   time value of every file.
 * **values**: also reads every field: no NaN, values in plausible ranges
-  (table `RANGES` in the script), `mx2t >= mn2t`.
+  (table `RANGES` in the script), `mx2t >= mn2t`. Values that are possible but
+  suspicious (`WARN_RANGES`, e.g. gusts > 100 m/s or > 300 mm in 6 h) are
+  listed as WARNINGS with grid index and lat/lon; they are model extremes kept
+  as NORA3 produced them and do not make the result fail.
+
+**tcwv units:** NORA3 labels precipitable water with units `m`, but the values
+are kg m-2 (= mm). Files written before this was found carry `units = "m"`;
+`scripts/fix_tcwv_units.py` (or `qsub scripts/submit_fix_tcwv.sh`, one year
+per task) corrects the attribute in place without touching the data. The
+`open` level of the check reports files that still have the old units.
 
 The full report goes to `checks/check_<period>_<level>.txt`; exit code 0 = OK.
 The queue job writes `checks/check_YYYY01-YYYY12_values.txt` per year and logs

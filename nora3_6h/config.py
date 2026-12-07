@@ -137,8 +137,9 @@ SFC_META = {
                   standard_name="specific_humidity", cell_methods=_W, keepbits=12),
     "tcc":   dict(units="1", long_name="Total cloud cover",
                   standard_name="cloud_area_fraction", cell_methods=_W, keepbits=12),
-    "tcwv":  dict(units="m", long_name="Precipitable water (liquid water equivalent thickness)",
-                  standard_name="lwe_thickness_of_atmosphere_mass_content_of_water_vapor",
+    "tcwv":  dict(units="kg m-2", long_name="Total column water vapour (precipitable water). NORA3 "
+                  "metadata gives units 'm', but the values are kg m-2 (= mm)",
+                  standard_name="atmosphere_mass_content_of_water_vapor",
                   cell_methods=_W, keepbits=12),
     "sd":    dict(units="kg m-2", long_name="Snow water equivalent",
                   standard_name="surface_snow_amount", cell_methods=_W, keepbits=12),

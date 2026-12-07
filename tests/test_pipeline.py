@@ -214,9 +214,30 @@ def test_check_archive():
         assert "qsub -t 709 scripts/submit_6h.sh" in r.stdout
         assert "LEFTOVER TEMPORARY FILES: 1" in r.stdout
 
-        # a value out of range is reported
-        with netCDF4.Dataset(out / "sfc/2020/01/nora3_sfc_2020010106.nc", "a") as ds:
+        # an impossible value is a problem, a suspicious one only a warning
+        f6 = out / "sfc/2020/01/nora3_sfc_2020010106.nc"
+        with netCDF4.Dataset(f6, "a") as ds:
             ds.variables["t2m"][0, 0, 0] = 400.0
+            ds.variables["fg10"][0, 3, 4] = 120.0
         r = subprocess.run(chk + ["--level", "values"], capture_output=True, text=True)
+        print(r.stdout)
         assert "t2m: range" in r.stdout
+        assert "WARNINGS" in r.stdout and "fg10: range" in r.stdout and "at y=3 x=4" in r.stdout
+        assert "FILES WITH PROBLEMS: 1" in r.stdout          # fg10 is not a problem
         assert list((out / "checks").glob("check_*.txt"))
+
+        # old tcwv units are reported, fixed by fix_tcwv_units.py, fix is idempotent
+        with netCDF4.Dataset(f6, "a") as ds:
+            ds.variables["t2m"][0, 0, 0] = 260.0
+            ds.variables["tcwv"].units = "m"
+        r = subprocess.run(chk + ["--level", "open"], capture_output=True, text=True)
+        assert "tcwv: units 'm'" in r.stdout
+        fix = [sys.executable, str(ROOT / "scripts" / "fix_tcwv_units.py"), "--year", "2020", "--out", str(out)]
+        assert "would correct 1" in subprocess.run(fix + ["--dry-run"], capture_output=True, text=True).stdout
+        assert "corrected 1" in subprocess.run(fix, capture_output=True, text=True).stdout
+        assert "corrected 0, already OK 1" in subprocess.run(fix, capture_output=True, text=True).stdout
+        with netCDF4.Dataset(f6) as ds:
+            assert ds.variables["tcwv"].units == "kg m-2"
+            assert "tcwv metadata corrected" in ds.history
+        r = subprocess.run(chk + ["--level", "values"], capture_output=True, text=True)
+        assert "FILES WITH PROBLEMS" not in r.stdout and "all files OK" in r.stdout

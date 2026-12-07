@@ -10,7 +10,9 @@ Three levels, each including the previous one:
   open    also opens every file: variables, grid size (domain), pressure
           levels and time value against the file name.
   values  also reads all fields: no NaN, values within plausible ranges,
-          mx2t >= mn2t. Slow (reads the whole archive): run per year in the
+          mx2t >= mn2t. Values that are possible but suspicious (e.g. gusts
+          > 100 m/s, > 300 mm in 6 h) are WARNINGS with their position, not
+          problems. Slow (reads the whole archive): run per year in the
           queue with scripts/submit_check.sh.
 
 Examples
@@ -41,21 +43,43 @@ from nora3_6h import domain  # noqa: E402
 KINDS = ("sfc", "pl")
 FIRST, LAST = "1961-01", "2026-12"
 
-# plausible ranges (min, max) in the archive units; generous on purpose
+# Values outside RANGES are PROBLEMS (impossible / processing error).
+# Values inside RANGES but outside WARN_RANGES are WARNINGS: physically
+# suspicious model extremes (e.g. gust spikes over steep terrain) that are kept
+# in the archive as NORA3 produced them; they are listed with their position.
 RANGES = {
     "sfc": {
-        "t2m": (180, 340), "mx2t": (180, 345), "mn2t": (175, 340), "fg10": (0, 100),
-        "tp": (0, 500), "sf": (0, 500), "ssrd": (0, 3.0e7), "strd": (0, 1.5e7),
+        "t2m": (170, 350), "mx2t": (170, 355), "mn2t": (165, 350), "fg10": (0, 200),
+        "tp": (0, 1500), "sf": (0, 1000), "ssrd": (0, 3.0e7), "strd": (0, 1.5e7),
         "e": (-100, 100), "es": (-100, 100), "msl": (85000, 110000), "sp": (40000, 110000),
-        "q2m": (0, 0.05), "tcc": (0, 1.001), "tcwv": (0, 0.1), "sd": (0, 1.0e6),
-        "u10": (-80, 80), "v10": (-80, 80), "si10": (0, 80), "wdir10": (0, 360),
+        "q2m": (0, 0.05), "tcc": (0, 1.001), "tcwv": (0, 100), "sd": (0, 1.0e6),
+        "u10": (-100, 100), "v10": (-100, 100), "si10": (0, 100), "wdir10": (0, 360),
     },
     "pl": {
         "z": (-20000, 80000), "t": (170, 330), "r": (-0.01, 1.6),
         "u": (-150, 150), "v": (-150, 150), "w": (-50, 50),
     },
 }
+WARN_RANGES = {
+    "sfc": {"fg10": (0, 100), "tp": (0, 300), "sf": (0, 200), "si10": (0, 60),
+            "u10": (-60, 60), "v10": (-60, 60), "tcwv": (0, 70)},
+    "pl": {},
+}
 EXPECTED_VARS = {"sfc": list(C.SFC_META), "pl": list(C.PL_META)}
+EXPECTED_UNITS = {"sfc": {"tcwv": "kg m-2"}, "pl": {}}
+
+_LATLON = {}
+
+
+def _latlon(inv_path):
+    """2-D lat/lon of the archive grid (cached per process), or None."""
+    if inv_path not in _LATLON:
+        _LATLON[inv_path] = None
+        if inv_path and Path(inv_path).exists():
+            import netCDF4
+            with netCDF4.Dataset(inv_path) as ds:
+                _LATLON[inv_path] = (ds.variables["latitude"][:], ds.variables["longitude"][:])
+    return _LATLON[inv_path]
 
 
 # --------------------------------------------------------------------------- helpers
@@ -120,10 +144,10 @@ def source_missing(out, y, m):
 
 # --------------------------------------------------------------------------- per-file checks
 def check_file(args):
-    """Open (and optionally read) one file. Returns a list of problem strings."""
-    path, kind, valid, level, shape, crop = args
+    """Open (and optionally read) one file. Returns (path, problems, warnings)."""
+    path, kind, valid, level, shape, crop, inv_path = args
     import netCDF4
-    problems = []
+    problems, warnings = [], []
     try:
         with netCDF4.Dataset(path) as ds:
             names = set(ds.variables)
@@ -139,6 +163,10 @@ def check_file(args):
             want = (valid - C.TIME_REF).total_seconds() / 3600.0
             if abs(t - want) > 1e-6:
                 problems.append(f"time {t} h, expected {want} h")
+            for v, unit in EXPECTED_UNITS[kind].items():
+                if v in names and getattr(ds.variables[v], "units", "") != unit:
+                    problems.append(f"{v}: units '{getattr(ds.variables[v], 'units', '')}', expected "
+                                    f"'{unit}' (run scripts/fix_tcwv_units.py)")
             if kind == "pl":
                 lev = [float(v) for v in ds.variables["pressure_level"][:]]
                 if lev != [float(p) for p in C.PRESSURE_LEVELS]:
@@ -156,8 +184,18 @@ def check_file(args):
                     if n_nan < a.size:
                         lo, hi = float(np.nanmin(a)), float(np.nanmax(a))
                         rlo, rhi = RANGES[kind][v]
+                        wlo, whi = WARN_RANGES[kind].get(v, (rlo, rhi))
                         if lo < rlo or hi > rhi:
                             problems.append(f"{v}: range {lo:.4g}..{hi:.4g} outside {rlo:g}..{rhi:g}")
+                        elif lo < wlo or hi > whi:
+                            ext = np.nanargmax(np.abs(a - (wlo + whi) / 2.0))
+                            idx = np.unravel_index(ext, a.shape)[-2:]
+                            where = f"at y={idx[0]} x={idx[1]}"
+                            ll = _latlon(inv_path)
+                            if ll is not None:
+                                where += f" ({float(ll[0][idx]):.2f}N {float(ll[1][idx]):.2f}E)"
+                            warnings.append(f"{v}: range {lo:.4g}..{hi:.4g} outside {wlo:g}..{whi:g}, "
+                                            f"extreme {float(a[(0,) * (a.ndim - 2) + idx]):.4g} {where}")
                     if v in ("mx2t", "mn2t"):
                         fields[v] = a
                 if "mx2t" in fields and "mn2t" in fields:
@@ -166,7 +204,7 @@ def check_file(args):
                         problems.append(f"mx2t < mn2t at {bad} points")
     except Exception as exc:  # unreadable / truncated file
         problems.append(f"cannot read: {exc}")
-    return path, problems
+    return path, problems, warnings
 
 
 # --------------------------------------------------------------------------- main
@@ -259,7 +297,7 @@ def main(argv=None) -> int:
                     present[kind] += 1
                     sizes[kind].append((size, p))
                     if args.level != "exist":
-                        file_jobs.append((str(p), kind, valid, args.level, shape, crop))
+                        file_jobs.append((str(p), kind, valid, args.level, shape, crop, str(inv)))
 
     say()
     say(f"expected steps: {expected}")
@@ -305,17 +343,17 @@ def main(argv=None) -> int:
     # ---- open / values
     if file_jobs:
         say(f"\nchecking {len(file_jobs)} files (level {args.level}, {args.workers} worker(s)) ...")
-        bad = []
+        bad, warn = [], []
         if args.workers > 1:
             with Pool(args.workers) as pool:
-                for path, probs in pool.imap_unordered(check_file, file_jobs, chunksize=8):
-                    if probs:
-                        bad.append((path, probs))
+                results = list(pool.imap_unordered(check_file, file_jobs, chunksize=8))
         else:
-            for job in file_jobs:
-                path, probs = check_file(job)
-                if probs:
-                    bad.append((path, probs))
+            results = [check_file(job) for job in file_jobs]
+        for path, probs, warns in results:
+            if probs:
+                bad.append((path, probs))
+            if warns:
+                warn.append((path, warns))
         if bad:
             problems_found = True
             say(f"FILES WITH PROBLEMS: {len(bad)}")
@@ -327,8 +365,21 @@ def main(argv=None) -> int:
                 say(f"  ... and {len(bad) - args.max_list} more (see report file)")
         else:
             say("all files OK")
+        if warn:
+            say(f"\nWARNINGS (suspicious model extremes, kept as in NORA3): {len(warn)} files")
+            for path, warns in sorted(warn)[: args.max_list]:
+                say(f"  {path}")
+                for w in warns:
+                    say(f"      {w}")
+            if len(warn) > args.max_list:
+                say(f"  ... and {len(warn) - args.max_list} more (see report file)")
+    else:
+        bad, warn = [], []
 
-    say("\nRESULT: " + ("PROBLEMS FOUND" if problems_found else "OK"))
+    if problems_found:
+        say("\nRESULT: PROBLEMS FOUND")
+    else:
+        say("\nRESULT: OK" + (f" ({sum(len(w) for _, w in warn)} warnings)" if warn else ""))
 
     # ---- full report (unabridged lists) to file
     rep_dir = out / "checks"
@@ -341,10 +392,14 @@ def main(argv=None) -> int:
             full.append("\nFULL LIST OF MISSING FILES")
             for (kind, reason), vs in sorted(gaps.items()):
                 full += [f"{kind} {v:%Y-%m-%dT%H} {reason}" for v in vs]
-        if file_jobs and bad:
+        if bad:
             full.append("\nFULL LIST OF FILES WITH PROBLEMS")
             for path, probs in sorted(bad):
                 full += [f"{path}: {pr}" for pr in probs]
+        if warn:
+            full.append("\nFULL LIST OF WARNINGS")
+            for path, warns in sorted(warn):
+                full += [f"{path}: WARNING {w}" for w in warns]
         rep.write_text("\n".join(full) + "\n")
         print(f"report: {rep}")
     except OSError as exc:
