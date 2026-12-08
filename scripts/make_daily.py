@@ -87,6 +87,26 @@ class Grid:
             raise RuntimeError(f"invariant grid {self.lat.shape} != 6-hourly grid {(self.y.size, self.x.size)}")
 
 
+def read_field(path: Path, name: str, level: int | None):
+    """One 2-D field from a 6-hourly file, plus the variable's 'source' attribute.
+
+    The file is opened and closed for every read: netCDF/HDF5 keeps decompressed
+    chunks in a cache per open file, so keeping a month of files open makes the
+    memory grow with every variable (and ends in 'NetCDF: HDF error' when the
+    job's memory limit is reached).
+    """
+    try:
+        with netCDF4.Dataset(path) as ds:
+            v = ds.variables[name]
+            a = v[0, level] if level is not None else v[0]
+            src = getattr(v, "source", "")
+    except Exception as exc:
+        raise RuntimeError(f"cannot read {name}{'' if level is None else f'[level {level}]'} "
+                           f"from {path}: {exc}") from exc
+    a = a.astype(np.float32).filled(np.nan) if np.ma.isMaskedArray(a) else np.asarray(a, dtype=np.float32)
+    return a, src
+
+
 def create_output(path: Path, defn: str, kind: str, days: list, grid: Grid, src_root: str, complevel: int):
     """Open a temporary output file with coordinates and empty variables."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -129,6 +149,10 @@ def create_output(path: Path, defn: str, kind: str, days: list, grid: Grid, src_
         chunks = (1, ny, nx) if kind == "sfc" else (1, 1, ny, nx)
         v = ds.createVariable(name, "f4", dims, zlib=True, complevel=complevel, shuffle=True,
                               chunksizes=chunks, fill_value=np.float32(C.FILL_VALUE))
+        # a cache smaller than one chunk: each day is written straight to disk. With the
+        # default cache, the open output files keep every written field in memory
+        # (measured: ~3.8 GB for one month of 3 definitions x 20 variables).
+        v.set_var_chunk_cache(size=1024 * 1024, nelems=1)
         attrs = {k: a for k, a in meta.items() if k not in ("keepbits", "cell_methods")}
         if kind == "sfc" and name in DAILY_LONG_NAME:
             attrs["long_name"] = DAILY_LONG_NAME[name]
@@ -190,7 +214,6 @@ def process_kind(kind, year, month, defs, args, grid, missing_lines):
         return 0
 
     used = sorted({t for d in todo for day in valid[d] for t in D.stamps(d, day)})
-    srcs = {t: netCDF4.Dataset(files[t]) for t in used}
     outs = {d: create_output(D.daily_path(args.out, d, kind, year, month), d, kind, valid[d],
                              grid, args.src, args.complevel) for d in todo}
     try:
@@ -203,11 +226,8 @@ def process_kind(kind, year, month, defs, args, grid, missing_lines):
             for k in range(nlev):
                 cache = {}
                 for t in used:
-                    v = srcs[t].variables[name]
-                    a = v[0, k] if kind == "pl" else v[0]
-                    cache[t] = (a.astype(np.float32).filled(np.nan) if np.ma.isMaskedArray(a)
-                                else np.asarray(a, dtype=np.float32))
-                    if name == "tcc" and getattr(v, "source", "").startswith("DERIVED"):
+                    cache[t], src = read_field(files[t], name, k if kind == "pl" else None)
+                    if name == "tcc" and src.startswith("DERIVED"):
                         derived.add(t)
                 for d in todo:
                     var = outs[d][0].variables[name]
@@ -231,9 +251,11 @@ def process_kind(kind, year, month, defs, args, grid, missing_lines):
                     ds.tcc_derived_days = " ".join(f"{x}" for x in days_derived)
                     ds.warning = ("tcc is derived from low/medium/high cloud cover for the days listed in "
                                   "tcc_derived_days (NORA3 has no total cloud cover there)")
-    finally:
-        for s in srcs.values():
-            s.close()
+    except BaseException:
+        for ds, tmp in outs.values():      # do not leave half-written temporary files
+            ds.close()
+            tmp.unlink(missing_ok=True)
+        raise
     for d, (ds, tmp) in outs.items():
         ds.close()
         os.replace(tmp, D.daily_path(args.out, d, kind, year, month))

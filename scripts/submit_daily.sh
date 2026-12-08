@@ -1,7 +1,7 @@
 #!/bin/bash
 #$ -N nora3_daily
 #$ -P NVE-Flom
-#$ -l h_rss=3G,mem_free=3G,h_data=3G
+#$ -l h_rss=2G,mem_free=2G,h_data=2G
 #$ -l h_rt=06:00:00
 #$ -pe shmem-1 1
 #$ -q research-r8.q
