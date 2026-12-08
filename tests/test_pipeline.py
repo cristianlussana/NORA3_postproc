@@ -184,6 +184,7 @@ if __name__ == "__main__":
     test_crop_domain()
     test_check_archive()
     test_tcc_fallback()
+    test_daily()
     print("all tests passed")
 
 
@@ -241,3 +242,60 @@ def test_check_archive():
             assert "tcwv metadata corrected" in ds.history
         r = subprocess.run(chk + ["--level", "values"], capture_output=True, text=True)
         assert "FILES WITH PROBLEMS" not in r.stdout and "all files OK" in r.stdout
+
+
+def test_daily():
+    """Daily files for 0606/1818/0000 equal an independent calculation from the 6-hourly files."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        src, six, day = tmp / "src", tmp / "6h", tmp / "daily"
+        runs = [dt.datetime(2019, 12, 31, 12) + dt.timedelta(hours=6 * k) for k in range(12)]
+        F.make(src, runs)                                   # 6-hourly steps 2020-01-01 00 .. 2020-01-03 18
+        _run(ROOT / "scripts" / "make_6h.py", "--start", "2020-01", "--src", src, "--out", six)
+        _run(ROOT / "scripts" / "make_invariant.py", "--date", "2020-01-01T00", "--src", src, "--out", six)
+        stdout = _run(ROOT / "scripts" / "make_daily.py", "--start", "2020-01", "--src", six, "--out", day)
+        assert "6 files written" in stdout
+
+        def six_h(kind, t):
+            return netCDF4.Dataset(six / kind / f"{t:%Y/%m}" / f"nora3_{kind}_{t:%Y%m%d%H}.nc")
+
+        H = dt.timedelta(hours=6)
+        expect_days = {"0606": [2, 3], "1818": [2], "0000": [1, 2]}   # 6-hourly steps end 2020-01-03 12
+        for defn, end_h in (("0606", 6), ("1818", 18), ("0000", 24)):
+            f = day / defn / "sfc" / "2020" / f"nora3_daily_{defn}_sfc_202001.nc"
+            g = day / defn / "pl" / "2020" / f"nora3_daily_{defn}_pl_202001.nc"
+            with netCDF4.Dataset(f) as ds, netCDF4.Dataset(g) as dp:
+                times = netCDF4.num2date(ds.variables["time"][:], ds.variables["time"].units)
+                assert [t.day for t in times] == expect_days[defn], (defn, times)
+                assert "latitude" in ds.variables and ds.variables["time"].bounds == "time_bnds"
+                for i, t in enumerate(times):
+                    D0 = dt.datetime(t.year, t.month, t.day)
+                    end = D0 + dt.timedelta(hours=end_h)
+                    st = [end - 4 * H + k * H for k in range(5)]
+                    assert list(ds.variables["time_bnds"][i]) == [
+                        (st[0] - dt.datetime(1961, 1, 1)).total_seconds() / 3600,
+                        (st[4] - dt.datetime(1961, 1, 1)).total_seconds() / 3600]
+                    sf = [six_h("sfc", s) for s in st]
+                    pl = [six_h("pl", s) for s in st]
+                    g6 = lambda files, n: [x.variables[n][0].filled(np.nan) for x in files]  # noqa: E731
+                    v = g6(sf, "tp")
+                    _close(ds.variables["tp"][i], v[1] + v[2] + v[3] + v[4])
+                    v = g6(sf, "t2m")
+                    _close(ds.variables["t2m"][i], (v[1] + v[2] + v[3] + v[4]) / 4)
+                    v = g6(sf, "mx2t")
+                    _close(ds.variables["mx2t"][i], np.max(v[1:], axis=0))
+                    v = g6(sf, "mn2t")
+                    _close(ds.variables["mn2t"][i], np.min(v[1:], axis=0))
+                    trap = lambda v: (v[0] / 2 + v[1] + v[2] + v[3] + v[4] / 2) / 4  # noqa: E731
+                    u, w = trap(g6(sf, "u10")), trap(g6(sf, "v10"))
+                    _close(ds.variables["u10"][i], u)
+                    _close(ds.variables["msl"][i], trap(g6(sf, "msl")), rel=0, abs_=2)
+                    dd = (ds.variables["wdir10"][i] - np.degrees(np.arctan2(-u, -w)) % 360 + 180) % 360 - 180
+                    assert np.max(np.abs(dd)) < 0.2
+                    _close(dp.variables["t"][i], trap(g6(pl, "t")))
+                    _close(dp.variables["u"][i], trap(g6(pl, "u")), abs_=5e-3)
+                    for x in sf + pl:
+                        x.close()
+        # rerun: nothing to do
+        assert "0 files written" in _run(ROOT / "scripts" / "make_daily.py", "--start", "2020-01",
+                                         "--src", six, "--out", day)

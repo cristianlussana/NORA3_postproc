@@ -1,0 +1,31 @@
+# Anemoi recipe for the NORA3 daily 0606 dataset: day D = (D-1 06 UTC, D 06 UTC], labelled with the end date D.
+# The date of each sample is D at 00 UTC (the label), the window is in time_bnds of
+# the NetCDF files. Tested with anemoi-datasets 0.5.52 on synthetic files.
+#
+#   anemoi-datasets init  anemoi/nora3_daily_0606.yaml <path>/nora3-3km-daily-0606-v1.zarr
+#   anemoi-datasets load  <path>/nora3-3km-daily-0606-v1.zarr --part 1/20   (... 20/20)
+#   anemoi-datasets finalise <path>/nora3-3km-daily-0606-v1.zarr
+
+description: |
+  NORA3 (HARMONIE-AROME 3 km hindcast, MET Norway) daily aggregates, day definition 0606:
+  (D-1 06 UTC, D 06 UTC], labelled with the end date D. Cropped to MET Nordic + 200 km (see domain.json in NORA3_postproc).
+
+name: nora3-3km-daily-0606-v1
+
+dates:
+  start: 1961-01-02T00:00:00
+  end: 2026-10-31T00:00:00
+  frequency: 24h
+
+build:
+  group_by: monthly
+
+output:
+  chunking: {dates: 1}
+
+input:
+  join:
+    - netcdf:
+        path: /lustre/storeB/project/metkl/klinogrid/archive/nora3/daily/0606/sfc/{date:strftime(%Y)}/nora3_daily_0606_sfc_{date:strftime(%Y%m)}.nc
+    - netcdf:
+        path: /lustre/storeB/project/metkl/klinogrid/archive/nora3/daily/0606/pl/{date:strftime(%Y)}/nora3_daily_0606_pl_{date:strftime(%Y%m)}.nc

@@ -11,6 +11,7 @@ from pathlib import Path
 # --------------------------------------------------------------------------- paths
 SRC_ROOT = "/lustre/storeB/project/fou/om/WINDSURFER/HM40h12/netcdf"
 OUT_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly"
+DAILY_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/daily"
 
 
 def fp_path(src_root: str | Path, init: dt.datetime, lead: int) -> Path:

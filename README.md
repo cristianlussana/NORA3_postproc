@@ -27,6 +27,9 @@ nora3_6h/domain.py         reads domain.json, crop used everywhere
 scripts/check_source.py    sanity check of the source files (run first)
 scripts/check_archive.py   completeness / sanity check of the finished archive
 scripts/compare_tcc.py     chooses how to derive tcc where NORA3 lacks it
+scripts/make_daily.py      daily aggregates for 0606/1818/0000 (+ submit_daily.sh)
+nora3_6h/daily.py          day definitions and aggregation rules
+anemoi/*.yaml              Anemoi recipes for the three daily datasets
 scripts/fix_tcwv_units.py  corrects tcwv units in existing files (+ submit_fix_tcwv.sh)
 scripts/submit_check.sh    SGE array job: full value check, one year per task
 scripts/submit_6h.sh   SGE array job
@@ -250,6 +253,51 @@ python3 scripts/make_6h.py --start 2020-01 --end 2020-03          # three months
 python3 scripts/make_6h.py --start 2020-01 --dry-run              # list missing inputs
 python3 scripts/make_6h.py --start 2020-01 --what pl              # only pressure levels
 ```
+
+## Daily datasets (three day definitions)
+
+`scripts/make_daily.py` aggregates the 6-hourly archive to daily fields for
+three day definitions. Each 6-hourly file valid at T covers (T-6h, T]; a day
+window (start, end] contains the five 6-hourly stamps s0 = start ... s4 = end.
+
+| Definition | Window for day D | Label |
+|---|---|---|
+| `0606` | (D-1 06 UTC, D 06 UTC] | end date (MET Norway / Frost) |
+| `1818` | (D-1 18 UTC, D 18 UTC] | end date (MET Norway / Frost) |
+| `0000` | (D 00 UTC, D+1 00 UTC] | calendar day D (start date) |
+
+| Rule | Variables | Daily value |
+|---|---|---|
+| sum | tp, sf, ssrd, strd, e, es | s1+s2+s3+s4 (s0 covers the 6 h before the window) |
+| mean | t2m | (s1+s2+s3+s4)/4 = mean of the 24 hourly values |
+| max / min | mx2t, fg10 / mn2t | max / min of s1..s4 |
+| trapezoidal mean | msl, sp, q2m, tcc, tcwv, sd, u10, v10, si10, all pressure-level fields | (s0/2+s1+s2+s3+s4/2)/4 |
+| direction | wdir10 | direction of the daily mean u10, v10 |
+
+Output, one NetCDF file per definition, kind and month (2 x 3 x 790 = 4740 files):
+
+```
+/lustre/storeB/project/metkl/klinogrid/archive/nora3/daily/<def>/<sfc|pl>/YYYY/nora3_daily_<def>_<kind>_YYYYMM.nc
+```
+
+`time` = D 00 UTC (the label), `time_bnds` = exact window, 2-D `latitude`/`longitude`
+included (needed by Anemoi). Days with an incomplete window are not written and
+listed in `daily/logs/YYYY/daily_missing_YYYYMM.txt` (e.g. 1961-01-01 for 0606
+and 1818). For days where NORA3 has no total cloud cover (2010-08 .. 2012-01)
+the global attribute `tcc_derived_days` lists the days with derived tcc.
+
+```bash
+python3 scripts/make_daily.py --start 2020-01                  # one month, interactively
+qsub -t 709 scripts/submit_daily.sh                            # test month in the queue
+qsub scripts/submit_daily.sh                                   # 1961-01 .. 2026-10
+```
+
+### Anemoi
+
+`anemoi/nora3_daily_{0606,1818,0000}.yaml` are recipes for the three datasets (sfc
+and pl joined; pressure-level variables become `t_850`, `z_500`, ...). Tested with
+anemoi-datasets 0.5.52 on synthetic files: the monthly files are read correctly
+and the values are identical to the NetCDF files.
 
 ## Checking the archive
 
