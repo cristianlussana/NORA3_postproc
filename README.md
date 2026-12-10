@@ -31,6 +31,7 @@ scripts/make_daily.py      daily aggregates for 0606/1818/0000 (+ submit_daily.s
 nora3_6h/daily.py          day definitions and aggregation rules
 scripts/daily_stats.py     check of the daily files + statistics for the report (+ submit_daily_stats.sh)
 scripts/daily_case.py      a few days in the three definitions, for the report
+report/                    scripts of the figures of the MET report (see report/README.md)
 anemoi/*.yaml              Anemoi recipes for the three daily datasets
 scripts/fix_tcwv_units.py  corrects tcwv units in existing files (+ submit_fix_tcwv.sh)
 scripts/submit_check.sh    SGE array job: full value check, one year per task
