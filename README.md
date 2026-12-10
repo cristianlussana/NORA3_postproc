@@ -29,6 +29,8 @@ scripts/check_archive.py   completeness / sanity check of the finished archive
 scripts/compare_tcc.py     chooses how to derive tcc where NORA3 lacks it
 scripts/make_daily.py      daily aggregates for 0606/1818/0000 (+ submit_daily.sh)
 nora3_6h/daily.py          day definitions and aggregation rules
+scripts/daily_stats.py     check of the daily files + statistics for the report (+ submit_daily_stats.sh)
+scripts/daily_case.py      a few days in the three definitions, for the report
 anemoi/*.yaml              Anemoi recipes for the three daily datasets
 scripts/fix_tcwv_units.py  corrects tcwv units in existing files (+ submit_fix_tcwv.sh)
 scripts/submit_check.sh    SGE array job: full value check, one year per task
@@ -290,6 +292,18 @@ the global attribute `tcc_derived_days` lists the days with derived tcc.
 python3 scripts/make_daily.py --start 2020-01                  # one month, interactively
 qsub -t 709 scripts/submit_daily.sh                            # test month in the queue
 qsub scripts/submit_daily.sh                                   # 1961-01 .. 2026-10
+```
+
+Check of the daily files (every file present, right days, `time_bnds` equal to the
+day windows, finite values) and small statistics for the report: the 1991-2020
+climatology of annual tp and mean t2m (0606), and daily domain/land means of
+t2m, mx2t, mn2t, tp, tcc, tcwv, si10 (0606) and tp (1818, 0000), 1961-2026.
+
+```bash
+qsub scripts/submit_daily_stats.sh                             # one year per task, 66 tasks
+grep -h "^CHECK" $DAILY/logs/*/nora3_daily_stats_*.log         # "CHECK YYYY: OK" for every year
+python3 scripts/daily_stats.py --combine                       # -> $DAILY/stats/nora3_daily_stats_1961-2026.nc
+python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out /tmp/daily_case.nc
 ```
 
 ### Anemoi

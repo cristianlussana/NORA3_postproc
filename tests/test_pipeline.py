@@ -299,3 +299,31 @@ def test_daily():
         # rerun: nothing to do
         assert "0 files written" in _run(ROOT / "scripts" / "make_daily.py", "--start", "2020-01",
                                          "--src", six, "--out", day)
+
+        # check + statistics of the daily datasets, and the case extraction (report figures)
+        st = [ROOT / "scripts" / "daily_stats.py", "--year", "2020", "--months", "1", "--daily", day,
+              "--sixh", six, "--first-stamp", "2020-01-01T00", "--last-stamp", "2020-01-03T12"]
+        assert "CHECK 2020: OK" in _run(*st)
+        with netCDF4.Dataset(day / "stats" / "nora3_daily_stats_2020.nc") as s, \
+                netCDF4.Dataset(day / "0606" / "sfc" / "2020" / "nora3_daily_0606_sfc_202001.nc") as d6, \
+                netCDF4.Dataset(six / "nora3_invariant.nc") as inv:
+            tp = d6.variables["tp"][:].filled(np.nan)
+            land = inv.variables["lsm"][:] >= 0.5
+            assert int(s.n_days_0606) == 2
+            _close(s.variables["tp_sum"][:], tp.sum(axis=0))
+            _close(s.variables["tp_0606"][:, 0], tp.mean(axis=(1, 2)))
+            _close(s.variables["tp_0606"][:, 1], [a[land].mean() for a in tp])
+            assert s.variables["tp_1818"].shape == (1, 2) and s.variables["tp_0000"].shape == (2, 2)
+        _run(ROOT / "scripts" / "daily_stats.py", "--combine", "--daily", day, "--clim", "2020", "2020",
+             "--min-days", "2")
+        with netCDF4.Dataset(day / "stats" / "nora3_daily_stats_2020-2020.nc") as c:
+            _close(c.variables["tp_annual"][:], tp.sum(axis=0), abs_=0.06)
+            assert c.variables["t2m_0606"].shape == (2, 2)
+        _run(ROOT / "scripts" / "daily_case.py", "--start", "2020-01-02", "--end", "2020-01-02",
+             "--daily", day, "--out", tmp / "case.nc")
+        with netCDF4.Dataset(tmp / "case.nc") as c:
+            _close(c.variables["tp_0606"][0], tp[0], abs_=0.06)
+            assert c.variables["mn2t_0000"].shape[0] == 1
+        (day / "1818" / "pl" / "2020" / "nora3_daily_1818_pl_202001.nc").unlink()
+        r = subprocess.run([sys.executable, *map(str, st)], capture_output=True, text=True)
+        assert r.returncode == 1 and "CHECK 2020: 1 PROBLEMS" in r.stdout and "MISSING" in r.stdout
