@@ -18,6 +18,7 @@ Subcommands
   list                       the stores and their state
   recipe   <def> <period>    write the recipe (and the invariant file if missing)
   paths    <def> <period>    paths of a store (for the job scripts)
+  loaded   <def> <period>    are all dates written into the temporary store? (before finalise)
   check    <def> <period>    compare the store with the daily NetCDF files
   stats    [--defs ...]      write the 1961-2025 statistics into all stores (after all are built)
   wg       <def>             stream configuration for the WeatherGenerator
@@ -202,6 +203,35 @@ def cmd_paths(args):
     s = find(args.defn, args.period, args)
     print(f"NAME={s.name}\nRECIPE={s.recipe}\nBUILD={s.build}\nFINAL={s.path}\n"
           f"TMPFINAL={s.path.parent / '.tmp' / s.path.name}\nNDAYS={s.ndays}")
+
+
+def cmd_loaded(args):
+    """Are all chunks of the temporary Zarr v2 store written? (before finalise)"""
+    s = find(args.defn, args.period, args)
+    meta = json.loads((s.build / "data" / ".zarray").read_text())
+    shape, chunks = meta["shape"], meta["chunks"]
+    per_date = int(np.prod([-(-a // c) for a, c in zip(shape[1:], chunks[1:])]))
+    count = np.zeros(-(-shape[0] // chunks[0]), dtype=int)
+    for f in (s.build / "data").iterdir():
+        parts = f.name.split(".")
+        if len(parts) == len(shape) and all(p.isdigit() for p in parts):
+            count[int(parts[0])] += 1
+    bad = np.flatnonzero(count < per_date)
+    print(f"{s.build}: {len(count)} date chunks x {per_date} grid chunks; incomplete: {len(bad)}")
+    if len(bad):
+        runs, start = [], bad[0]
+        for a, b in zip(bad[:-1], bad[1:]):
+            if b != a + 1:
+                runs.append((start, a)); start = b
+        runs.append((start, bad[-1]))
+        first = s.start
+        for a, b in runs[:20]:
+            print(f"   missing dates {first + dt.timedelta(days=int(a))} .. {first + dt.timedelta(days=int(b))}"
+                  f" (index {a}-{b})")
+        print(f"LOADED {s.name}: NO")
+        return 1
+    print(f"LOADED {s.name}: OK")
+    return 0
 
 
 # --------------------------------------------------------------------------- list
@@ -393,6 +423,7 @@ def main():
     q = sub.add_parser("recipe"); q.add_argument("defn"); q.add_argument("period", help="e.g. 2011 or 2011-2020")
     q.add_argument("--group-by", type=int, default=4, help="dates read and written together")
     q = sub.add_parser("paths"); q.add_argument("defn"); q.add_argument("period")
+    q = sub.add_parser("loaded"); q.add_argument("defn"); q.add_argument("period")
     q = sub.add_parser("check"); q.add_argument("defn"); q.add_argument("period")
     q.add_argument("--path", help="store to check (default: the final store)")
     q.add_argument("--ndates", type=int, default=3, help="random dates compared (plus first and last)")
@@ -402,7 +433,7 @@ def main():
     q.add_argument("--all", action="store_true", help="all stores, also those not built yet")
     q.add_argument("--dir", help="folder of the stores on the machine where WG runs (default: ZARR_ROOT/daily/<def>)")
     args = p.parse_args()
-    return {"list": cmd_list, "recipe": cmd_recipe, "paths": cmd_paths, "check": cmd_check, "stats": cmd_stats,
+    return {"list": cmd_list, "recipe": cmd_recipe, "paths": cmd_paths, "loaded": cmd_loaded, "check": cmd_check, "stats": cmd_stats,
             "wg": cmd_wg}[args.cmd](args)
 
 

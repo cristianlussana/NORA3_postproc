@@ -55,8 +55,11 @@ def test_zarr_stores():
             recipe = _run(*mz, "recipe", "0606", period).strip()
             assert recipe == env["RECIPE"]
             _run(*ANEMOI, "init", recipe, env["BUILD"], "--overwrite")
+            r = subprocess.run([*map(str, mz), "loaded", "0606", period], capture_output=True, text=True)
+            assert r.returncode == 1 and "LOADED" in r.stdout and "NO" in r.stdout   # nothing loaded yet
             for k in (1, 2):
                 _run(*ANEMOI, "load", env["BUILD"], "--parts", f"{k}/2")
+            assert "OK" in _run(*mz, "loaded", "0606", period).splitlines()[-1]
             _run(*ANEMOI, "finalise", env["BUILD"])
             _run(*ANEMOI, "copy", env["BUILD"], env["FINAL"], "--format", "zarr3", "--reshard", "10",
                  "--block-size", "10")

@@ -380,7 +380,12 @@ python3 scripts/make_zarr.py wg 0606 --dir <folder of the stores on the WG machi
 Measured on synthetic full-size files: `load` about 2 s per date and 1.8 GB
 (`group_by: 4`), `finalise` 1.5 GB, `copy` 3.3 GB with one block of 10 dates at a
 time (`--transfers 1`; anemoi's default of 8 parallel blocks needs more than 8 GB);
-the jobs request 3 GB (init, load) and 8 GB (final). If the final step fails, the
+the jobs request 4 GB (init, load) and 8 GB (final). The job script limits the
+thread pools of zarr, anemoi and glibc (`MALLOC_ARENA_MAX=2`, ...): the PPI nodes
+have 64 cores, and without limits the virtual memory counted by `h_data` runs out.
+A failed step exits with 100, so SGE keeps the following steps on hold (`hqw`, to be
+removed with `qdel`), and the final step first checks with `make_zarr.py loaded`
+that every date was written. If the final step fails, the
 loaded temporary store is kept and only that step is resubmitted:
 `scripts/submit_zarr.sh <def> <decade> 10 final`.
 
