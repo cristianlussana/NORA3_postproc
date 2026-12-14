@@ -58,7 +58,13 @@ load)
     $AD load "$BUILD" --parts "$SGE_TASK_ID/$NPARTS" || exit 100
     ;;
 final)
-    $MZ loaded "$DEF" "$PERIOD" || exit 100
+    if ! $MZ loaded "$DEF" "$PERIOD"; then
+        # Parallel load tasks share one array of "group done" flags and can overwrite each
+        # other's flags; load whatever is missing once more (only groups not flagged done).
+        echo "repair: anemoi-datasets load --parts 1/1"
+        $AD load "$BUILD" --parts 1/1 || exit 100
+        $MZ loaded "$DEF" "$PERIOD" || exit 100
+    fi
     anemoi-datasets finalise "$BUILD" || exit 100
     rm -rf "$TMPFINAL"; mkdir -p "$(dirname "$TMPFINAL")"
     anemoi-datasets copy "$BUILD" "$TMPFINAL" --format zarr3 --reshard "$SHARD" --block-size "$SHARD" \

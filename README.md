@@ -34,6 +34,7 @@ scripts/daily_case.py      a few days in the three definitions, for the report
 report/                    scripts of the figures of the MET report (see report/README.md)
 scripts/make_zarr.py       Zarr stores per definition and decade for anemoi/WG (anemoi environment)
 scripts/submit_zarr.sh     builds one store with three chained SGE jobs (zarr_job.sh)
+scripts/submit_zarr_all.sh all stores not built yet, in chains (default 2 at a time)
 env/setup_anemoi_venv.sh   Python >= 3.12 environment for the Zarr steps (+ profile_anemoi.sh)
 scripts/fix_tcwv_units.py  corrects tcwv units in existing files (+ submit_fix_tcwv.sh)
 scripts/submit_check.sh    SGE array job: full value check, one year per task
@@ -392,6 +393,24 @@ removed with `qdel`), and the final step first checks with `make_zarr.py loaded`
 that every date was written. If the final step fails, the
 loaded temporary store is kept and only that step is resubmitted:
 `scripts/submit_zarr.sh <def> <decade> 10 final`.
+
+All stores not built yet, as two chains of one store after the other (about 1.5 h per
+decade store, so about 14 h for the 18 decade stores), starting with 2011-2020:
+
+```bash
+source ~/etc/profile_anemoi.sh
+DRY=1 scripts/submit_zarr_all.sh       # list
+scripts/submit_zarr_all.sh             # submit (finished stores are skipped)
+```
+
+If the temporary store misses dates after the load tasks (parallel tasks can overwrite
+each other's "done" flags), the final step loads the missing groups once more
+(`load --parts 1/1`) before giving up.
+
+Reading speed (PPI login node, 0606 2021-2030): 0.6 GB/s from Lustre, but 0.8-1.5 s per
+date through zarr, mostly decompression and copying 200 MB per date. lz4 instead of
+zstd would be only about 30 % faster (synthetic test) for about 50 % more disk, so zstd
+with bit shuffle is kept; WG hides the time with parallel data-loader workers.
 
 When NORA3 grows: move `ZARR_LAST_DAY` in `nora3_6h/config.py`, rebuild the last
 decade (`scripts/submit_zarr.sh <def> 2021`), and run `make_zarr.py stats` again.

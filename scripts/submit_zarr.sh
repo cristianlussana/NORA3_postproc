@@ -19,9 +19,10 @@ JOB=$REPO/scripts/zarr_job.sh
 N="z${DEF}_${PERIOD}"
 
 case $FROM in init|load|final) ;; *) echo "FROM must be init, load or final"; exit 2 ;; esac
-hold=()
+hold=()                                     # NORA3_ZARR_HOLD: job the first step waits for (submit_zarr_all.sh)
+[ -n "${NORA3_ZARR_HOLD:-}" ] && hold=(-hold_jid "$NORA3_ZARR_HOLD")
 if [ "$FROM" = init ]; then
-    j1=$(qsub -terse -N "${N}_init" "$JOB" init "$DEF" "$PERIOD")
+    j1=$(qsub -terse -N "${N}_init" "${hold[@]}" "$JOB" init "$DEF" "$PERIOD")
     hold=(-hold_jid "$j1"); echo "init  $j1"
 fi
 if [ "$FROM" != final ]; then
