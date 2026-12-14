@@ -378,8 +378,11 @@ python3 scripts/make_zarr.py wg 0606 --dir <folder of the stores on the WG machi
 ```
 
 Measured on synthetic full-size files: `load` about 2 s per date and 1.8 GB
-(`group_by: 4`), `finalise` 1.5 GB, `copy` 3.3 GB (10 dates at a time); the jobs
-request 3 GB (init, load) and 8 GB (final).
+(`group_by: 4`), `finalise` 1.5 GB, `copy` 3.3 GB with one block of 10 dates at a
+time (`--transfers 1`; anemoi's default of 8 parallel blocks needs more than 8 GB);
+the jobs request 3 GB (init, load) and 8 GB (final). If the final step fails, the
+loaded temporary store is kept and only that step is resubmitted:
+`scripts/submit_zarr.sh <def> <decade> 10 final`.
 
 When NORA3 grows: move `ZARR_LAST_DAY` in `nora3_6h/config.py`, rebuild the last
 decade (`scripts/submit_zarr.sh <def> 2021`), and run `make_zarr.py stats` again.

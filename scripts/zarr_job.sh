@@ -21,6 +21,7 @@ REPO=${NORA3_6H_REPO:-$HOME/projects/NORA3_postproc}
 PROFILE=${NORA3_ZARR_PROFILE:-$HOME/etc/profile_anemoi.sh}
 ROOT=${NORA3_ZARR_ROOT:-/lustre/storeB/project/metkl/klinogrid/archive/nora3/zarr}
 SHARD=${NORA3_ZARR_SHARD:-10}
+TRANSFERS=${NORA3_ZARR_TRANSFERS:-1}   # parallel blocks in copy: each holds 10 dates (1.9 GB) in memory
 EXTRA=${NORA3_ZARR_ARGS:-}        # extra options of make_zarr.py (tests: --daily, --sixh, --periods, ...)
 
 # shellcheck disable=SC1090
@@ -47,7 +48,8 @@ load)
 final)
     anemoi-datasets finalise "$BUILD" || exit 1
     rm -rf "$TMPFINAL"; mkdir -p "$(dirname "$TMPFINAL")"
-    anemoi-datasets copy "$BUILD" "$TMPFINAL" --format zarr3 --reshard "$SHARD" --block-size "$SHARD" || exit 1
+    anemoi-datasets copy "$BUILD" "$TMPFINAL" --format zarr3 --reshard "$SHARD" --block-size "$SHARD" \
+        --transfers "$TRANSFERS" || exit 1
     $MZ check "$DEF" "$PERIOD" --path "$TMPFINAL" || exit 1
     if [ -e "$FINAL" ]; then mv "$FINAL" "$FINAL.old" && rm -rf "$FINAL.old"; fi
     mv "$TMPFINAL" "$FINAL" || exit 1
