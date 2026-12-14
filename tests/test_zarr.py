@@ -28,6 +28,7 @@ os.environ["NORA3_6H_DOMAIN"] = "none"
 import make_fake_nora3 as F  # noqa: E402
 
 ANEMOI = [sys.executable, "-m", "anemoi.datasets"]
+ANEMOI_CLI = [sys.executable, str(ROOT / "scripts" / "anemoi_cli.py")]   # as zarr_job.sh (init, load)
 
 
 def _run(*args):
@@ -54,11 +55,11 @@ def test_zarr_stores():
             env = dict(line.split("=", 1) for line in _run(*mz, "paths", "0606", period).split())
             recipe = _run(*mz, "recipe", "0606", period).strip()
             assert recipe == env["RECIPE"]
-            _run(*ANEMOI, "init", recipe, env["BUILD"], "--overwrite")
+            _run(*ANEMOI_CLI, "init", recipe, env["BUILD"], "--overwrite")
             r = subprocess.run([*map(str, mz), "loaded", "0606", period], capture_output=True, text=True)
             assert r.returncode == 1 and "LOADED" in r.stdout and "NO" in r.stdout   # nothing loaded yet
             for k in (1, 2):
-                _run(*ANEMOI, "load", env["BUILD"], "--parts", f"{k}/2")
+                _run(*ANEMOI_CLI, "load", env["BUILD"], "--parts", f"{k}/2")
             assert "OK" in _run(*mz, "loaded", "0606", period).splitlines()[-1]
             _run(*ANEMOI, "finalise", env["BUILD"])
             _run(*ANEMOI, "copy", env["BUILD"], env["FINAL"], "--format", "zarr3", "--reshard", "10",

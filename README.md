@@ -377,8 +377,12 @@ python3 scripts/make_zarr.py stats                 # when all 21 stores are buil
 python3 scripts/make_zarr.py wg 0606 --dir <folder of the stores on the WG machine>
 ```
 
-Measured on synthetic full-size files: `load` about 2 s per date and 1.8 GB
-(`group_by: 4`), `finalise` 1.5 GB, `copy` 3.3 GB with one block of 10 dates at a
+`init` and `load` run through `scripts/anemoi_cli.py`, which limits the NetCDF
+caches: anemoi-datasets reopens the monthly files for every group of dates and keeps
+them open (xarray keeps up to 128 files), and netCDF-C gives each variable a 64 MiB
+chunk cache, so without limits a load task grows by hundreds of MB with every month
+(all tasks of the first test failed after 16-48 dates). Measured on synthetic
+full-size files: `load` about 2 s per date and 1.3 GB (2.2 GB without the limits), `finalise` 1.5 GB, `copy` 3.3 GB with one block of 10 dates at a
 time (`--transfers 1`; anemoi's default of 8 parallel blocks needs more than 8 GB);
 the jobs request 4 GB (init, load) and 8 GB (final). The job script limits the
 thread pools of zarr, anemoi and glibc (`MALLOC_ARENA_MAX=2`, ...): the PPI nodes

@@ -38,6 +38,7 @@ export ZARR_ASYNC__CONCURRENCY=4
 export ANEMOI_CONFIG_DATASETS_STATISTICS_THREADS=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 BLOSC_NTHREADS=1
 MZ="python3 $REPO/scripts/make_zarr.py --root $ROOT $EXTRA"
+AD="python3 $REPO/scripts/anemoi_cli.py"      # anemoi-datasets with small NetCDF caches (init, load)
 eval "$($MZ paths "$DEF" "$PERIOD")" || exit 100
 
 LOG=$ROOT/logs/$DEF/${NAME}_${STEP}.log
@@ -51,10 +52,10 @@ case $STEP in
 init)
     $MZ recipe "$DEF" "$PERIOD" || exit 100
     mkdir -p "$(dirname "$BUILD")"
-    anemoi-datasets init "$RECIPE" "$BUILD" --overwrite || exit 100
+    $AD init "$RECIPE" "$BUILD" --overwrite || exit 100
     ;;
 load)
-    anemoi-datasets load "$BUILD" --parts "$SGE_TASK_ID/$NPARTS" || exit 100
+    $AD load "$BUILD" --parts "$SGE_TASK_ID/$NPARTS" || exit 100
     ;;
 final)
     $MZ loaded "$DEF" "$PERIOD" || exit 100
