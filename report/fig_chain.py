@@ -129,9 +129,11 @@ d3 = box(X3, y9, W3, "Daily datasets", ["3 definitions × {sfc, pl} × 790 month
                                         "time_bnds = window; 4740 files, 3.4 TB"],
          FILL_OUT, BLUE, 2.2, tcol=BLUE)
 arrow(X3 + W3 / 2, d2, X3 + W3 / 2, y9)
-d4 = box(X3, d3 + 14, W3, "anemoi-datasets", ["recipes for 0606, 1818, 0000", "→ Zarr (44 variables)"],
-         FILL_STEP, GREY, 1.0, [4, 2.5])
-arrow(X3 + W3 / 2, d3, X3 + W3 / 2, d3 + 14, GREY, 1.0, [3, 2])
+d4 = box(X3, d3 + 14, W3, "Zarr datasets (anemoi)", ["one store per definition and decade",
+                                                       "52 variables, Zarr v3, ~4 TB",
+                                                       "same statistics (1961–2025)"],
+         FILL_OUT, BLUE, 2.2, tcol=BLUE)
+arrow(X3 + W3 / 2, d3, X3 + W3 / 2, d3 + 14)
 
 # 6-hourly archive -> daily stage
 mid = X2 + W2 + 14
