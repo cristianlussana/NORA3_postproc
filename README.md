@@ -32,7 +32,9 @@ nora3_6h/daily.py          day definitions and aggregation rules
 scripts/daily_stats.py     check of the daily files + statistics for the report (+ submit_daily_stats.sh)
 scripts/daily_case.py      a few days in the three definitions, for the report
 report/                    scripts of the figures of the MET report (see report/README.md)
-anemoi/*.yaml              Anemoi recipes for the three daily datasets
+scripts/make_zarr.py       Zarr stores per definition and decade for anemoi/WG (anemoi environment)
+scripts/submit_zarr.sh     builds one store with three chained SGE jobs (zarr_job.sh)
+env/setup_anemoi_venv.sh   Python >= 3.12 environment for the Zarr steps (+ profile_anemoi.sh)
 scripts/fix_tcwv_units.py  corrects tcwv units in existing files (+ submit_fix_tcwv.sh)
 scripts/submit_check.sh    SGE array job: full value check, one year per task
 scripts/submit_6h.sh   SGE array job
@@ -307,12 +309,103 @@ python3 scripts/daily_stats.py --combine                       # -> $DAILY/stats
 python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out /tmp/daily_case.nc
 ```
 
-### Anemoi
+## Zarr datasets for anemoi and the WeatherGenerator
 
-`anemoi/nora3_daily_{0606,1818,0000}.yaml` are recipes for the three datasets (sfc
-and pl joined; pressure-level variables become `t_850`, `z_500`, ...). Tested with
-anemoi-datasets 0.5.52 on synthetic files: the monthly files are read correctly
-and the values are identical to the NetCDF files.
+One Zarr store per day definition and decade, built with anemoi-datasets from the
+daily NetCDF files, read by the WeatherGenerator (WG) through anemoi, which joins the
+decades on the fly (`concat`).
+
+```
+$ZARR = /lustre/storeB/project/metkl/klinogrid/archive/nora3/zarr
+$ZARR/daily/<def>/nora3-3km-daily-<def>-<Y0>-<Y0+9>-v1.zarr   decades 1961-1970 ... 2021-2030
+$ZARR/recipes/<name>.yaml        recipe of each store (written by make_zarr.py recipe)
+$ZARR/aux/nora3_invariant_for_anemoi.nc   z, lsm with a time axis (anemoi ignores fields without time)
+$ZARR/logs/<def>/                logs of the jobs
+$ZARR/build/<def>/               temporary Zarr v2 stores while building
+```
+
+* **Content**: the 44 daily fields (pressure-level variables as `t_850`, `z_500`, ...),
+  `z` (surface geopotential) and `lsm` (constant in time, for WG `geoinfo_channels`),
+  and the forcings `cos_julian_day`, `sin_julian_day`, `cos_latitude`, `sin_latitude`,
+  `cos_longitude`, `sin_longitude` computed by anemoi: 52 variables. Dates are the day
+  labels at 00 UTC, frequency 24 h. 0606 and 1818 start on 1961-01-02, 0000 on
+  1961-01-01; the last decade ends at `ZARR_LAST_DAY` (config.py, now 2026-10-31).
+* **Format**: Zarr v3 with sharding; one chunk = one date, all variables and a quarter
+  of the grid; one shard file = 10 dates. About 400 files per store instead of
+  about 15 000 with one file per chunk. Compression Blosc zstd level 3 with bit
+  shuffle. Reading needs zarr-python >= 3 (WG has it).
+* **Statistics** (used by WG for normalisation, taken from the first store of a
+  `concat`): every store holds the same statistics, over 1961-01-01 (0606, 1818:
+  1961-01-02) to `ZARR_STATS_END` (2025-12-31), so the normalisation does not depend on
+  which decades are opened. Each store is first built with the statistics of its own
+  days up to 2025-12-31; `make_zarr.py stats` combines them exactly (mean, population
+  standard deviation, min, max) and writes the result into all stores. The store's own
+  statistics are kept in `decade_mean`, `decade_stdev`, ... so the combination can be
+  repeated, e.g. after rebuilding the last decade.
+
+### Environment
+
+zarr 3 needs Python >= 3.12, so the Zarr steps run in a separate virtual environment
+(tested versions in `env/requirements-anemoi.txt`), created once with
+[uv](https://docs.astral.sh/uv/), which also downloads the Python interpreter:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh        # if uv is missing (-> ~/.local/bin)
+env/setup_anemoi_venv.sh                                # -> ~/venvs/anemoi
+cp env/profile_anemoi.sh ~/etc/profile_anemoi.sh
+source ~/etc/profile_anemoi.sh                          # in a new shell, for make_zarr.py
+```
+
+### Building
+
+Each store is built by three chained SGE jobs (`scripts/zarr_job.sh`):
+`init` (recipe, `anemoi-datasets init`), `load` (array of 10 tasks, about one year
+each), `final` (`anemoi-datasets finalise` = statistics, `anemoi-datasets copy` to
+Zarr v3 with shards, `make_zarr.py check` against the NetCDF files on the first, the
+last and three random dates, then the store is moved into place and the temporary
+Zarr v2 store is deleted).
+
+```bash
+source ~/etc/profile_anemoi.sh
+python3 scripts/make_zarr.py list                  # the 21 stores and their state
+scripts/submit_zarr.sh 0606 2011                   # 0606, 2011-2020
+scripts/submit_zarr.sh 0606 2021                   # 0606, 2021-2026
+grep -h "CHECK" $ZARR/logs/*/*_final.log           # "CHECK <name>: OK"
+# ... all stores, at most two at a time (10 load tasks each):
+for d in 0606 1818 0000; do for y in 1961 1971 1981 1991 2001 2011 2021; do echo $d $y; done; done
+python3 scripts/make_zarr.py stats                 # when all 21 stores are built
+python3 scripts/make_zarr.py wg 0606 --dir <folder of the stores on the WG machine>
+```
+
+Measured on synthetic full-size files: `load` about 2 s per date and 1.8 GB
+(`group_by: 4`), `finalise` 1.5 GB, `copy` 3.3 GB (10 dates at a time); the jobs
+request 3 GB (init, load) and 8 GB (final).
+
+When NORA3 grows: move `ZARR_LAST_DAY` in `nora3_6h/config.py`, rebuild the last
+decade (`scripts/submit_zarr.sh <def> 2021`), and run `make_zarr.py stats` again.
+
+### WeatherGenerator
+
+`make_zarr.py wg <def>` prints the stream configuration, e.g.
+
+```yaml
+NORA3_daily_0606 :
+  type : anemoi
+  anemoi_config :
+    dataset :
+      concat :
+        - /path/nora3-3km-daily-0606-2011-2020-v1.zarr
+        - /path/nora3-3km-daily-0606-2021-2030-v1.zarr
+  frequency : 24:00:00
+  geoinfo_channels : ['z', 'lsm', 'cos_latitude', 'sin_latitude', 'cos_longitude', 'sin_longitude',
+                      'cos_julian_day', 'sin_julian_day']
+```
+
+to be completed with the usual stream settings (channels, embedding, ...). WG opens
+each entry of `filenames` as a separate stream, so the decades must be joined with
+`anemoi_config` as above. WG's start and end dates select the period, e.g. the last
+10 years from the two most recent stores. Constant fields and forcings are never
+used as source or target channels by WG, only as geoinfo.
 
 ## Checking the archive
 

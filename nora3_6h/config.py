@@ -12,6 +12,16 @@ from pathlib import Path
 SRC_ROOT = "/lustre/storeB/project/fou/om/WINDSURFER/HM40h12/netcdf"
 OUT_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly"
 DAILY_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/daily"
+ZARR_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/zarr"
+
+# Zarr (anemoi) datasets of the daily data, one store per definition and decade
+ZARR_VERSION = "v1"
+ZARR_FIRST_YEAR = 1961             # decades 1961-1970, 1971-1980, ..., 2021-2030
+ZARR_LAST_DAY = "2026-10-31"       # last day in the daily datasets (move on when NORA3 grows)
+ZARR_STATS_END = "2025-12-31"      # normalisation statistics: all days up to here (1961-2025)
+ZARR_SHARD_DATES = 10              # dates per shard file in the final Zarr v3 stores
+ZARR_FORCINGS = ["cos_julian_day", "sin_julian_day", "cos_latitude", "sin_latitude",
+                 "cos_longitude", "sin_longitude"]
 
 
 def fp_path(src_root: str | Path, init: dt.datetime, lead: int) -> Path:
