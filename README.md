@@ -307,7 +307,8 @@ t2m, mx2t, mn2t, tp, tcc, tcwv, si10 (0606) and tp (1818, 0000), 1961-2026.
 qsub scripts/submit_daily_stats.sh                             # one year per task, 66 tasks
 grep -h "^CHECK" $DAILY/logs/*/nora3_daily_stats_*.log         # "CHECK YYYY: OK" for every year
 python3 scripts/daily_stats.py --combine                       # -> $DAILY/stats/nora3_daily_stats_1961-2026.nc
-python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out /tmp/daily_case.nc
+TMPL=/lustre/storeB/project/metkl/klinogrid/tmp            # scratch on Lustre, never /tmp
+python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out $TMPL/daily_case.nc
 ```
 
 ## Zarr datasets for anemoi and the WeatherGenerator

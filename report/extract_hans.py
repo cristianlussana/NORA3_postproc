@@ -2,7 +2,7 @@
 """Data of Figure 2 (storm Hans): msl, u10, v10, tp at four 6-hourly steps, plus latitude,
 longitude, lsm and grid_bearing from the invariant file. Run on PPI (about 30 MB):
 
-  python3 report/extract_hans.py --out /tmp/hans_fig2.nc
+  python3 report/extract_hans.py --out /lustre/storeB/project/metkl/klinogrid/tmp/hans_fig2.nc
 """
 import argparse
 
@@ -11,7 +11,7 @@ import xarray as xr
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("--archive", default="/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly")
 p.add_argument("--times", nargs="+", default=["2023080712", "2023080800", "2023080812", "2023080900"])
-p.add_argument("--out", default="/tmp/hans_fig2.nc")
+p.add_argument("--out", default="/lustre/storeB/project/metkl/klinogrid/tmp/hans_fig2.nc")
 a = p.parse_args()
 OUT = a.archive
 ds = xr.concat([xr.open_dataset(f"{OUT}/sfc/{t[:4]}/{t[4:6]}/nora3_sfc_{t}.nc")[["msl", "u10", "v10", "tp"]]

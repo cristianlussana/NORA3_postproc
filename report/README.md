@@ -13,12 +13,14 @@ file of the archive; `hans_fig2.nc` (Figure 2) can be used instead off PPI.
 |---|---|---|
 | cover | none (grid definitions, `domain.json`) | `fig_cover.py` |
 | 1 processing chain | none | `fig_chain.py` |
-| 2 storm Hans, grid bearing | `extract_hans.py --out /tmp/hans_fig2.nc` | `fig_hans.py hans_fig2.nc` |
-| 3 total cloud cover fallback | `extract_tcc.py --out /tmp/fig3_tcc.nc` | `fig_tcc.py fig3_tcc.nc` |
-| 4 warnings of the value check | `grep -h WARNING $OUT/checks/*_values.txt > /tmp/fig4_warnings.txt` | `fig_warnings.py fig4_warnings.txt` |
-| 5 one day in three definitions | `scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out /tmp/daily_case.nc` | `fig_daily.py daily_case.nc` |
+| 2 storm Hans, grid bearing | `extract_hans.py --out $TMPL/hans_fig2.nc` | `fig_hans.py hans_fig2.nc` |
+| 3 total cloud cover fallback | `extract_tcc.py --out $TMPL/fig3_tcc.nc` | `fig_tcc.py fig3_tcc.nc` |
+| 4 warnings of the value check | `grep -h WARNING $OUT/checks/*_values.txt > $TMPL/fig4_warnings.txt` | `fig_warnings.py fig4_warnings.txt` |
+| 5 one day in three definitions | `scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out $TMPL/daily_case.nc` | `fig_daily.py daily_case.nc` |
 | 6 climatology and series | `scripts/daily_stats.py` (array job) and `--combine` | `fig_clim.py nora3_daily_stats_1961-2026.nc` |
 
+`$TMPL` is the Lustre scratch folder `/lustre/storeB/project/metkl/klinogrid/tmp` (not
+`/tmp`: on the login nodes it is part of a small system disk shared by all users).
 `$OUT` is the 6-hourly archive, `/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly`.
 The daily statistics file is in `/lustre/storeB/project/metkl/klinogrid/archive/nora3/daily/stats/`.
 

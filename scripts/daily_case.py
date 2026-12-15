@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract a few days of daily fields in all three definitions (report Figure R4).
 
-  python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out /tmp/daily_case.nc
+  python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out /lustre/storeB/project/metkl/klinogrid/tmp/daily_case.nc
 
 Output: one small NetCDF file with <var>_<def>(day, y, x) for each variable and
 definition (0606, 1818, 0000), plus latitude, longitude and the window of each day.

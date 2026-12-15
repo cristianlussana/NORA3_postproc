@@ -4,7 +4,7 @@ real tcc for 24 NORA3 runs, and the full fields of two cases. Reads the NORA3 fp
 (+6 h) with the code of the archive, so domain and formula are exactly those used there.
 Run on PPI from the repository folder (about a minute, 5-10 MB):
 
-  python3 report/extract_tcc.py --out /tmp/fig3_tcc.nc
+  python3 report/extract_tcc.py --out /lustre/storeB/project/metkl/klinogrid/tmp/fig3_tcc.nc
 
 The printed statistics are those of scripts/compare_tcc.py (RMSE 0.055 for 'random').
 """
@@ -23,7 +23,7 @@ from nora3_6h.process import read2d, tcc_from_layers  # noqa: E402
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("--src", default=C.SRC_ROOT)
 p.add_argument("--maps", nargs=2, default=["2009-01-15T12", "2020-01-15T00"])
-p.add_argument("--out", default="/tmp/fig3_tcc.nc")
+p.add_argument("--out", default="/lustre/storeB/project/metkl/klinogrid/tmp/fig3_tcc.nc")
 a = p.parse_args()
 
 runs = [f"{y}-{m:02d}-15T{h:02d}" for y in (1995, 2009, 2020) for m in (1, 4, 7, 10) for h in (0, 12)]
