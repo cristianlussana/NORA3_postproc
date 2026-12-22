@@ -13,6 +13,12 @@ SRC_ROOT = "/lustre/storeB/project/fou/om/WINDSURFER/HM40h12/netcdf"
 OUT_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/6hourly"
 DAILY_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/daily"
 ZARR_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/zarr"
+MONTHLY_ROOT = "/lustre/storeB/project/metkl/klinogrid/archive/nora3/monthly"
+
+# Monthly files (scripts/make_monthly.py, package climagg). 1961-01 is left out: the daily
+# 0606/1818 datasets start on 1961-01-02, and a month with NaN fields must not reach training.
+MONTHLY_FIRST = "1961-02"
+MONTHLY_LAST = "2026-10"           # last complete month of the daily datasets
 
 # Zarr (anemoi) datasets of the daily data, one store per definition and decade
 ZARR_VERSION = "v1"

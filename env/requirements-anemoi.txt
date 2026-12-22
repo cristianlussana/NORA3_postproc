@@ -1,5 +1,7 @@
 # Tested environment of scripts/make_zarr.py and the anemoi-datasets steps (Python 3.13).
 # Install: env/setup_anemoi_venv.sh
+# climagg (monthly files, scripts/make_monthly.py): pinned tag, over SSH as git push
+climagg @ git+ssh://git@github.com/cristianlussana/climagg@v0.1.0
 anemoi-datasets==0.5.52
 anemoi-transform==0.5.2
 anemoi-utils==0.5.15

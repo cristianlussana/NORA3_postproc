@@ -31,6 +31,7 @@ scripts/make_daily.py      daily aggregates for 0606/1818/0000 (+ submit_daily.s
 nora3_6h/daily.py          day definitions and aggregation rules
 scripts/daily_stats.py     check of the daily files + statistics for the report (+ submit_daily_stats.sh)
 scripts/daily_case.py      a few days in the three definitions, for the report
+scripts/make_monthly.py    monthly fields and climate indices from the daily files, with climagg (+ submit_monthly.sh)
 report/                    scripts of the figures of the MET report (see report/README.md)
 scripts/make_zarr.py       Zarr stores per definition and decade for anemoi/WG (anemoi environment)
 scripts/submit_zarr.sh     builds one store with three chained SGE jobs (zarr_job.sh)
@@ -311,6 +312,72 @@ TMPL=/lustre/storeB/project/metkl/klinogrid/tmp            # scratch on Lustre, 
 python3 scripts/daily_case.py --start 2023-08-06 --end 2023-08-09 --out $TMPL/daily_case.nc
 ```
 
+## Monthly files (fields and climate indices)
+
+`scripts/make_monthly.py` builds monthly files from the daily datasets, using the
+package [climagg](https://github.com/cristianlussana/climagg). The same package is used
+for ERA5 and 20CRv3 (gradpop) and for the station files (stone), so model sources and
+observation targets have identical definitions. Each monthly variable takes its daily
+input from the day definition of the station observations:
+
+* `t2m`, `tp` and their indices come from **0606**;
+* `mx2t`, `mn2t` and their indices come from **1818**;
+* every other variable, including the pressure levels, comes from **0000** (calendar
+  month).
+
+Month m = the daily values whose label day falls in m. Each variable gives its window
+in `monthly_window` and its definition in `day_definition`; `time` = 1st of the month
+00 UTC; `time_bnds` = calendar month.
+
+```
+/lustre/storeB/project/metkl/klinogrid/archive/nora3/monthly/<sfc|pl>/nora3_monthly_<kind>_YYYY.nc
+```
+
+* **sfc**, 41 variables:
+  * monthly means: `t2m`, `mx2t`, `mn2t`, `msl`, `sp`, `q2m`, `tcc`, `tcwv`, `sd`,
+    `u10`, `v10`, `si10`, `fg10`;
+  * monthly sums: `tp`, `sf`, `ssrd`, `strd`, `e`, `es`;
+  * `wdir10` = direction of the monthly mean wind;
+  * extremes: `TXx`, `TXn`, `TNx`, `TNn`, `RX1day`, `RX5day`, `fg10x`;
+  * ECA&D indices: `FD`, `ID`, `SU`, `CFD`, `CSU`, `DTR`, `HD17`, `R1mm`, `R10mm`,
+    `R20mm`, `SDII`, `PRCPTOT`, `CDD`, `CWD`.
+  
+  The definitions, thresholds and units are in the climagg README.
+* **pl**: monthly means of `z`, `t`, `r`, `u`, `v`, `w` at 500, 700, 850 and 925 hPa.
+* **Period**: 1961-02 to 2026-10 (`MONTHLY_FIRST`, `MONTHLY_LAST` in `nora3_6h/config.py`).
+  January 1961 is left out because the 0606 and 1818 daily datasets start on
+  1961-01-02, and a month with NaN variables must not reach training.
+* **Format**: as the daily files. float32, zlib + shuffle, the same mantissa bits as the
+  daily input; counts of days are stored exactly. The global attribute
+  `climagg_version` records the version used.
+
+climagg is installed in the anemoi venv. It is pinned in `env/requirements-anemoi.txt`,
+so a new `env/setup_anemoi_venv.sh` installs it too. In an existing venv:
+
+```bash
+source ~/etc/profile_anemoi.sh
+uv pip install "climagg @ git+ssh://git@github.com/cristianlussana/climagg@v0.1.0"
+```
+
+Build and check, one year per task (66 tasks):
+
+```bash
+python3 scripts/make_monthly.py --start 2020                  # one year, interactively
+qsub -t 60 scripts/submit_monthly.sh                          # test year 2020 in the queue
+qsub scripts/submit_monthly.sh                                # 1961 .. 2026 (existing files skipped)
+MODE=check qsub scripts/submit_monthly.sh                     # check every year
+grep -h "^CHECK" $MONTHLY/logs/nora3_monthly_check_*.log      # "CHECK YYYY: OK" for every year
+```
+
+The check verifies:
+
+* the months on the time axis;
+* that all values are finite;
+* that counts are whole numbers between 0 and the number of days in the month;
+* the orderings TNn ≤ `mn2t` ≤ TNx, TXn ≤ `mx2t` ≤ TXx, PRCPTOT ≤ `tp`, R20mm ≤ R10mm ≤ R1mm,
+  CFD ≤ FD, and so on;
+* every variable of one random month, recomputed at 20 random points from the daily files.
+
 ## Zarr datasets for anemoi and the WeatherGenerator
 
 One Zarr store per day definition and decade, built with anemoi-datasets from the
@@ -486,3 +553,10 @@ run and lead time (winds built from known true u/v and converted to grid
 components with pyproj), runs the whole chain, and checks every aggregation,
 the de-accumulation, the wind rotation, restart behaviour and the invariant
 file.
+
+`tests/test_zarr.py` needs the anemoi venv. `tests/test_monthly.py` needs climagg and
+is skipped without it. It writes synthetic daily files for 1961-01 to 1961-03, builds
+the monthly files, and checks the following:
+* the values against a plain numpy calculation from the right day definition;
+* that January 1961 is left out and cannot be built;
+* that the check finds a changed value.
