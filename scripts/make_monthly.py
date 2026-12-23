@@ -279,31 +279,42 @@ def check_year(year: int, args) -> list:
             if ds.getncattr("climagg_version") != climagg.__version__:
                 probs.append(f"{path.name}: climagg_version {ds.climagg_version} != installed "
                              f"{climagg.__version__}")
-            vals = {}
-            for var in variables:
-                if var.name not in ds.variables:
-                    probs.append(f"{path.name}: variable {var.name} missing")
+            # one month at a time (a whole year of 41 variables would need ~1.7 GB)
+            missing = [v.name for v in variables if v.name not in ds.variables]
+            for name in missing:
+                probs.append(f"{path.name}: variable {name} missing")
+            present = [v for v in variables if v.name in ds.variables]
+            found = set()
+            for i, m in enumerate(months):
+                ndays = monthrange(year, m)[1]
+                vals = {}
+                for var in present:
+                    a = ds.variables[var.name][i]
+                    a = np.ma.filled(a.astype(np.float32), np.nan) if np.ma.isMaskedArray(a) else a
+                    nbad = int(np.count_nonzero(~np.isfinite(a)))
+                    if nbad and (var.name, "bad") not in found:
+                        found.add((var.name, "bad"))
+                        probs.append(f"{path.name} {year}-{m:02d}: {var.name} has {nbad} missing/non-finite values")
+                    if var.is_count and (np.any(a != np.round(a)) or np.any(a < 0) or np.any(a > ndays)):
+                        if (var.name, "count") not in found:
+                            found.add((var.name, "count"))
+                            probs.append(f"{path.name} {year}-{m:02d}: {var.name} not a count of days in 0..{ndays}")
+                    if kind == "sfc":
+                        vals[var.name] = a
+                if kind != "sfc" or len(vals) < len(variables):
                     continue
-                a = ds.variables[var.name][:]
-                a = np.ma.filled(a.astype(np.float32), np.nan) if np.ma.isMaskedArray(a) else a
-                nbad = int(np.count_nonzero(~np.isfinite(a)))
-                if nbad:
-                    probs.append(f"{path.name}: {var.name} has {nbad} missing/non-finite values")
-                if var.is_count:
-                    ndays = np.array([monthrange(year, m)[1] for m in months]).reshape(-1, *[1] * (a.ndim - 1))
-                    if np.any(a != np.round(a)) or np.any(a < 0) or np.any(a > ndays):
-                        probs.append(f"{path.name}: {var.name} not a count of days in 0..ndays")
-                if kind == "sfc":
-                    vals[var.name] = a
-            if kind == "sfc" and vals:
                 eps = 1e-2
                 for lo, mid, hi in (("TNn", "mn2t", "TNx"), ("TXn", "mx2t", "TXx")):
-                    if np.any(vals[lo] > vals[mid] + eps) or np.any(vals[mid] > vals[hi] + eps):
-                        probs.append(f"{path.name}: not {lo} <= {mid} <= {hi}")
+                    if (np.any(vals[lo] > vals[mid] + eps) or np.any(vals[mid] > vals[hi] + eps)) \
+                            and (lo, mid) not in found:
+                        found.add((lo, mid))
+                        probs.append(f"{path.name} {year}-{m:02d}: not {lo} <= {mid} <= {hi}")
                 for a_, b_ in (("mn2t", "mx2t"), ("PRCPTOT", "tp"), ("RX1day", "tp"), ("R20mm", "R10mm"),
                                ("R10mm", "R1mm"), ("CFD", "FD"), ("CSU", "SU"), ("CWD", "R1mm")):
-                    if np.any(vals[a_] > vals[b_] + eps * np.maximum(1, np.abs(vals[b_]))):
-                        probs.append(f"{path.name}: not {a_} <= {b_}")
+                    if np.any(vals[a_] > vals[b_] + eps * np.maximum(1, np.abs(vals[b_]))) and (a_, b_) not in found:
+                        found.add((a_, b_))
+                        probs.append(f"{path.name} {year}-{m:02d}: not {a_} <= {b_}")
+                del vals
             # recompute one month at a few points directly from the daily files
             i = int(rng.integers(len(months)))
             m = months[i]

@@ -16,7 +16,7 @@
 #
 #   qsub -t 60 scripts/submit_monthly.sh               # test: 2020
 #   qsub scripts/submit_monthly.sh                     # everything (existing files are skipped)
-#   MODE=check qsub scripts/submit_monthly.sh          # check every year (CHECK YYYY: OK)
+#   qsub -v MODE=check -N nora3_monthly_check scripts/submit_monthly.sh   # check every year
 #
 # Log: $OUT/logs/nora3_monthly_YYYY.log (check: nora3_monthly_check_YYYY.log)
 

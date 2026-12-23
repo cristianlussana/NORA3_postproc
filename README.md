@@ -341,7 +341,7 @@ in `monthly_window` and its definition in `day_definition`; `time` = 1st of the 
   * extremes: `TXx`, `TXn`, `TNx`, `TNn`, `RX1day`, `RX5day`, `fg10x`;
   * ECA&D indices: `FD`, `ID`, `SU`, `CFD`, `CSU`, `DTR`, `HD17`, `R1mm`, `R10mm`,
     `R20mm`, `SDII`, `PRCPTOT`, `CDD`, `CWD`.
-  
+
   The definitions, thresholds and units are in the climagg README.
 * **pl**: monthly means of `z`, `t`, `r`, `u`, `v`, `w` at 500, 700, 850 and 925 hPa.
 * **Period**: 1961-02 to 2026-10 (`MONTHLY_FIRST`, `MONTHLY_LAST` in `nora3_6h/config.py`).
@@ -365,7 +365,7 @@ Build and check, one year per task (66 tasks):
 python3 scripts/make_monthly.py --start 2020                  # one year, interactively
 qsub -t 60 scripts/submit_monthly.sh                          # test year 2020 in the queue
 qsub scripts/submit_monthly.sh                                # 1961 .. 2026 (existing files skipped)
-MODE=check qsub scripts/submit_monthly.sh                     # check every year
+qsub -v MODE=check -N nora3_monthly_check scripts/submit_monthly.sh   # check every year (-v: qsub does not pass shell variables)
 grep -h "^CHECK" $MONTHLY/logs/nora3_monthly_check_*.log      # "CHECK YYYY: OK" for every year
 ```
 
