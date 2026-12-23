@@ -284,6 +284,8 @@ def check_year(year: int, args) -> list:
             for name in missing:
                 probs.append(f"{path.name}: variable {name} missing")
             present = [v for v in variables if v.name in ds.variables]
+            for var in present:
+                ds.variables[var.name].set_var_chunk_cache(**CACHE)      # small caches (memory)
             found = set()
             for i, m in enumerate(months):
                 ndays = monthrange(year, m)[1]
@@ -315,27 +317,35 @@ def check_year(year: int, args) -> list:
                         found.add((a_, b_))
                         probs.append(f"{path.name} {year}-{m:02d}: not {a_} <= {b_}")
                 del vals
-            # recompute one month at a few points directly from the daily files
+            # stored values of one random month at a few points; the file is closed before the
+            # daily files are read again (both open together exceeded 2 GB of virtual memory)
             i = int(rng.integers(len(months)))
             m = months[i]
             ny, nx = ds.variables["latitude"].shape
             pts = (rng.integers(0, ny, args.points), rng.integers(0, nx, args.points))
-            got = {}
+            nlev = len(C.PRESSURE_LEVELS) if kind == "pl" else 1
+            stored = {}
+            for var in present:
+                for k in range(nlev):
+                    level = k if kind == "pl" else None
+                    a = ds.variables[var.name][i] if level is None else ds.variables[var.name][i, level]
+                    stored[(var.name, level)] = np.ma.filled(a.astype(np.float32), np.nan)[pts]
+        # recompute that month at the same points from the daily files
+        got = {}
 
-            def write(var, level, val):
-                got[(var.name, level)] = val[pts]
+        def write(var, level, val):
+            got[(var.name, level)] = val[pts]
 
-            compute_month(kind, variables, args.daily, year, m, write)
-            for (name, level), want in got.items():
-                a = ds.variables[name][i] if level is None else ds.variables[name][i, level]
-                a = np.ma.filled(a.astype(np.float32), np.nan)[pts]
-                var = next(v for v in variables if v.name == name)
-                kb = keepbits(var, kind)
-                tol = 0 if kb is None else 2.0 ** -kb
-                ok = np.isclose(a, want, rtol=tol, atol=1e-6, equal_nan=True)
-                if not ok.all():
-                    probs.append(f"{path.name} {year}-{m:02d} {name}{'' if level is None else f'[{level}]'}: "
-                                 f"{int((~ok).sum())} of {args.points} points differ from the daily files")
+        compute_month(kind, present, args.daily, year, m, write)
+        for (name, level), want in got.items():
+            a = stored[(name, level)]
+            var = next(v for v in variables if v.name == name)
+            kb = keepbits(var, kind)
+            tol = 0 if kb is None else 2.0 ** -kb
+            ok = np.isclose(a, want, rtol=tol, atol=1e-6, equal_nan=True)
+            if not ok.all():
+                probs.append(f"{path.name} {year}-{m:02d} {name}{'' if level is None else f'[{level}]'}: "
+                             f"{int((~ok).sum())} of {args.points} points differ from the daily files")
     return probs
 
 

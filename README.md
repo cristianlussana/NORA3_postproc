@@ -32,6 +32,7 @@ nora3_6h/daily.py          day definitions and aggregation rules
 scripts/daily_stats.py     check of the daily files + statistics for the report (+ submit_daily_stats.sh)
 scripts/daily_case.py      a few days in the three definitions, for the report
 scripts/make_monthly.py    monthly fields and climate indices from the daily files, with climagg (+ submit_monthly.sh)
+scripts/make_monthly_zarr.py  monthly Zarr store for anemoi/WG (+ monthly_zarr_job.sh, submit_monthly_zarr.sh)
 report/                    scripts of the figures of the MET report (see report/README.md)
 scripts/make_zarr.py       Zarr stores per definition and decade for anemoi/WG (anemoi environment)
 scripts/submit_zarr.sh     builds one store with three chained SGE jobs (zarr_job.sh)
@@ -378,6 +379,44 @@ The check verifies:
   CFD ≤ FD, and so on;
 * every variable of one random month, recomputed at 20 random points from the daily files.
 
+### Monthly Zarr store for the WeatherGenerator
+
+`scripts/make_monthly_zarr.py` builds one anemoi store from the monthly files, for the
+whole period (anemoi environment):
+
+```
+$ZARR/monthly/nora3-3km-monthly-196102-202610-v1.zarr
+```
+
+* **Variables**: the 41 sfc variables, the pl means as `<field>_<hPa>`, `z` and `lsm`
+  (constant), and the 6 forcings of the daily stores.
+* **Statistics**: 1961-02 to 2025-12.
+* **Time axis**: anemoi has no calendar-month frequency, and the WeatherGenerator
+  windows have a fixed length. So the store has a **daily** axis from 1961-02-01 to
+  2026-10-01, with data on the 1st of each month at 00 UTC. Every other day is declared
+  missing (`dates: missing:` in the recipe).
+  * Only the month chunks exist on disk.
+  * The statistics leave the missing days out.
+  * The WeatherGenerator drops the missing days with
+    `drop_samples_with_missing: "all_sources"`. Station streams also need
+    `window_has_missing` in `DataReaderSynop`.
+* **Zarr v2, as built**: the store is not copied to Zarr v3, because
+  `anemoi-datasets copy` counts files and fails on the missing days
+  (anemoi-datasets 0.5.52).
+
+```bash
+scripts/submit_monthly_zarr.sh                    # init -> 10 load tasks -> final (finalise, check, move)
+python3 scripts/make_monthly_zarr.py list         # state of the store
+python3 scripts/make_monthly_zarr.py check        # dates, missing days, variables, values vs NetCDF
+python3 scripts/make_monthly_zarr.py wg --dir /path/on/the/hpc   # WeatherGenerator stream + settings
+```
+
+The `wg` output lists the WeatherGenerator settings for monthly streams:
+* `time_window_len` = `time_window_step` = `forecast.time_step` = 24 h;
+* `start_date` = 1st of the first month minus 1 day;
+* `end_date` = 1st of the last month + 2 days;
+* `samples_per_mini_epoch` ≤ the number of months.
+
 ## Zarr datasets for anemoi and the WeatherGenerator
 
 One Zarr store per day definition and decade, built with anemoi-datasets from the
@@ -560,3 +599,7 @@ the monthly files, and checks the following:
 * the values against a plain numpy calculation from the right day definition;
 * that January 1961 is left out and cannot be built;
 * that the check finds a changed value.
+
+`tests/test_monthly_zarr.py` (anemoi venv + climagg) builds a 3-month store with the steps of
+`monthly_zarr_job.sh` and checks the daily axis with only the 1st of each month present, the
+chunks on disk, the statistics over the months only, and the values against the NetCDF files.
